@@ -1,0 +1,158 @@
+{{define "toast_oob"}}
+{{if .Toast}}
+<div id="toast" class="toast-slot" hx-swap-oob="innerHTML">
+  <div class="toast toast-{{.ToastKind}}">
+    <span>{{.Toast}}</span>
+    <button type="button" class="toast-close" data-toast-close aria-label="{{call $.Tr "关闭提示"}}">×</button>
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "form_error_oob"}}
+{{if .FormErrorTarget}}
+<div id="{{.FormErrorTarget}}" class="form-error-slot" hx-swap-oob="innerHTML">
+  {{if .FormError}}<div class="alert alert-error dismissible"><span>{{.FormError}}</span><button type="button" class="alert-close" data-alert-close aria-label="{{call $.Tr "关闭"}}">×</button></div>{{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "files_inner"}}
+  <div class="panel-head files-head">
+    <div class="files-title-wrap">
+      <div class="branch-tabs" role="tablist" aria-label="{{call $.Tr "分支"}}">
+        {{range .Branches}}
+        <button type="button" class="branch-tab{{if eq .Name $.Ctx.Ref}} active{{end}}"
+          data-branch="{{.Name}}" title="{{.Name}}">{{.Name}}</button>
+        {{else}}{{if .Ctx.RepositoryID}}
+        <button type="button" class="branch-tab active" data-branch="{{.Ctx.Ref}}">{{.Ctx.Ref}}</button>
+        {{end}}{{end}}
+        {{if .BranchesError}}<span class="branch-error" title="{{.BranchesError}}">{{call $.Tr "分支读取失败"}}</span>{{end}}
+      </div>
+      <nav class="breadcrumbs" aria-label="{{call $.Tr "目录路径"}}">
+        {{range $i, $c := .Breadcrumbs}}
+          {{if $i}}<span class="sep">/</span>{{end}}
+          <button type="button" class="crumb{{if eq $c.Path $.Ctx.Path}} active{{end}}" data-nav-path="{{$c.Path}}">{{$c.Name}}</button>
+        {{end}}
+      </nav>
+    </div>
+    <div class="files-tools">
+      <span class="count">{{call $.Tr "%d 项" .Total}}{{if gt .TotalPages 1}} · {{call $.Tr "第 %d / %d 页" .Page .TotalPages}}{{end}}</span>
+      <div class="view-switch" role="group" aria-label="{{call $.Tr "浏览模式"}}">
+        <button type="button" class="view-btn{{if eq $.ViewMode "grid"}} active{{end}}" data-view-mode="grid" title="{{call $.Tr "缩略图模式"}}" aria-label="{{call $.Tr "缩略图模式"}}">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        </button>
+        <button type="button" class="view-btn{{if eq $.ViewMode "list"}} active{{end}}" data-view-mode="list" title="{{call $.Tr "文件列表模式"}}" aria-label="{{call $.Tr "文件列表模式"}}">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        </button>
+      </div>
+      <button class="btn btn-ghost btn-sm" type="button" data-modal-open="modal-mkdir" title="{{call $.Tr "在当前目录新建子目录"}}" {{if not .Ctx.RepositoryID}}disabled{{end}}>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M12 11v5m-2.5-2.5h5"/></svg>
+        {{call $.Tr "新建目录"}}
+      </button>
+      <button class="btn btn-ghost btn-sm" type="button" hx-get="/app/files" hx-include="#ctx-form" hx-target="#files-panel" hx-swap="outerHTML" title="{{call $.Tr "刷新列表"}}" {{if not .Ctx.RepositoryID}}disabled{{end}}>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6"/></svg>
+        {{call $.Tr "刷新"}}
+      </button>
+    </div>
+  </div>
+
+  {{if .Error}}
+  <div class="alert alert-error">{{.Error}}</div>
+  {{end}}
+
+  {{if .Files}}
+  <div class="file-grid">
+    {{range .Files}}
+      {{if eq .Type "dir"}}
+      <div class="file-card dir-card" data-nav-path="{{.Path}}" title="{{call $.Tr "进入目录 %s" .Path}}">
+        <div class="thumb thumb-dir">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+        </div>
+        <div class="file-meta">
+          <div class="file-name" title="{{.Path}}">{{.Name}}</div>
+          <div class="file-sub">{{call $.Tr "目录"}}</div>
+        </div>
+        <div class="file-actions">
+          <button type="button" class="mini-btn mini-danger dir-del"
+            data-del-dir="{{.Path}}"
+            data-confirm="{{call $.Tr "确定删除目录「%s」？该目录下所有文件与子目录都将被删除，操作不可撤销。" .Name}}"
+            hx-post="/app/delete-dir" hx-trigger="confirm-ok" hx-include="#ctx-form" hx-vals='{"target":{{jsStr .Path}}}'
+            hx-target="#files-panel" hx-swap="outerHTML"
+            title="{{call $.Tr "删除目录及其中所有文件"}}">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg>
+            {{call $.Tr "删除"}}
+          </button>
+        </div>
+      </div>
+      {{else}}
+      <div class="file-card">
+        <div class="thumb">
+          {{if isImage .Name}}
+            <img src="{{.CDNURL}}" alt="{{.Name}}" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='grid'">
+            <div class="thumb-fallback" style="display:none">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            </div>
+          {{else}}
+            <div class="thumb-fallback">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+            </div>
+          {{end}}
+        </div>
+        <div class="file-meta">
+          <div class="file-name mono" title="{{.Path}}">{{.Name}}</div>
+          <div class="file-sub">{{humanSize .Size}}</div>
+        </div>
+        <div class="file-actions">
+          <button type="button" class="mini-btn" data-copy="{{.CDNURL}}" title="{{call $.Tr "复制 jsDelivr 链接"}}">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            {{call $.Tr "复制"}}
+          </button>
+          <a class="mini-btn" href="{{.CDNURL}}" target="_blank" rel="noopener noreferrer" title="{{call $.Tr "在新窗口打开"}}">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg>
+            {{call $.Tr "打开"}}
+          </a>
+          <button type="button" class="mini-btn mini-danger"
+            data-confirm="{{call $.Tr "确定删除该文件？jsDelivr 已缓存的内容可能仍可访问。"}}"
+            hx-post="/app/delete" hx-trigger="confirm-ok" hx-include="#ctx-form" hx-vals='{"target":{{jsStr .Path}}}'
+            hx-target="#files-panel" hx-swap="outerHTML"
+            title="{{call $.Tr "从 GitHub 仓库删除"}}">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg>
+            {{call $.Tr "删除"}}
+          </button>
+        </div>
+      </div>
+      {{end}}
+    {{end}}
+  </div>
+
+  {{if gt .TotalPages 1}}
+  <div class="pager">
+    <button type="button" class="btn btn-ghost btn-sm" data-page="{{sub .Page 1}}" {{if le .Page 1}}disabled{{end}}>{{call $.Tr "上一页"}}</button>
+    <span class="pager-info">{{call $.Tr "第 %d / %d 页 · 共 %d 项" .Page .TotalPages .Total}}</span>
+    <button type="button" class="btn btn-ghost btn-sm" data-page="{{add .Page 1}}" {{if ge .Page .TotalPages}}disabled{{end}}>{{call $.Tr "下一页"}}</button>
+  </div>
+  {{end}}
+  {{else if not .Error}}
+  <div class="empty">
+    <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15l5-5 4 4 3-3 6 6"/></svg>
+    {{if .Ctx.RepositoryID}}
+    <p>{{call $.Tr "当前目录暂无文件"}}</p>
+    <span>{{call $.Tr "上传第一个文件，或切换到其他目录"}}</span>
+    {{else}}
+    <p>{{call $.Tr "未选择仓库"}}</p>
+    <span>{{call $.Tr "点击左侧资源导航中的仓库开始浏览与上传"}}</span>
+    {{end}}
+  </div>
+  {{end}}
+{{end}}
+
+{{define "frag_files.html"}}
+<section id="files-panel" class="panel" data-view="{{if .ViewMode}}{{.ViewMode}}{{else}}grid{{end}}"
+  hx-get="/app/files" hx-trigger="ctx-changed from:body" hx-include="#ctx-form" hx-swap="outerHTML">
+  {{template "files_inner" .}}
+  <div class="panel-loading" aria-hidden="true"><i class="spinner"></i> {{call $.Tr "加载中…"}}</div>
+</section>
+{{template "toast_oob" .}}
+{{template "form_error_oob" .}}
+{{end}}

@@ -1,0 +1,82 @@
+{{define "frag_upload.html"}}
+<section id="upload-results" class="results-slot">
+  <div class="results-head">
+    <span class="results-title">{{call $.Tr "上传结果"}}</span>
+    <button type="button" class="results-close" data-results-close aria-label="{{call $.Tr "隐藏上传结果"}}" title="{{call $.Tr "隐藏上传结果"}}">×</button>
+  </div>
+  <div class="results-scroll" id="results-scroll">
+  {{if .Fatal}}
+  <div class="alert alert-error">{{.Fatal}}</div>
+  {{end}}
+  {{range .Entries}}
+    {{if .Error}}
+    <div class="result-card result-error">
+      <div class="result-error-icon">!</div>
+      <div class="result-body">
+        <div class="result-head"><span class="result-name">{{.Name}}</span><span class="tag tag-error">{{call $.Tr "失败"}}</span></div>
+        <div class="result-err-msg">{{.Error}}</div>
+      </div>
+    </div>
+    {{else}}
+    <div class="result-card">
+      {{if isImageMime .Result.MimeType}}
+      <img class="result-thumb" src="{{if .Result.ThumbnailURL}}{{.Result.ThumbnailURL}}{{else}}{{.Result.URL}}{{end}}" alt="{{.Name}}" onerror="this.style.visibility='hidden'">
+      {{else}}
+      <div class="result-thumb result-file-icon">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+      </div>
+      {{end}}
+      <div class="result-body">
+        <div class="result-head">
+          <span class="result-name" title="{{.Result.Path}}">{{.Name}}</span>
+          <span class="tag {{if .Result.Cached}}tag-cached{{else}}tag-ok{{end}}">{{if .Result.Cached}}{{call $.Tr "去重命中"}}{{else}}{{.Result.Strategy}}{{end}}</span>
+        </div>
+        <div class="url-row">
+          <input class="input mono" type="text" readonly value="{{.Result.URL}}" aria-label="{{call $.Tr "jsDelivr 链接"}}">
+          <button type="button" class="btn btn-sm" data-copy="{{.Result.URL}}">{{call $.Tr "复制"}}</button>
+          <a class="btn btn-ghost btn-sm" href="{{.Result.URL}}" target="_blank" rel="noopener noreferrer" title="{{call $.Tr "在新窗口打开"}}">{{call $.Tr "打开"}}</a>
+        </div>
+        {{if .Result.ThumbnailURL}}
+        <div class="url-row url-row-sub">
+          <input class="input mono" type="text" readonly value="{{.Result.ThumbnailURL}}" aria-label="{{call $.Tr "WebP 缩略图链接"}}">
+          <button type="button" class="btn btn-ghost btn-sm" data-copy="{{.Result.ThumbnailURL}}">{{call $.Tr "复制缩略图"}}</button>
+          <a class="btn btn-ghost btn-sm" href="{{.Result.ThumbnailURL}}" target="_blank" rel="noopener noreferrer" title="{{call $.Tr "在新窗口打开缩略图"}}">{{call $.Tr "打开"}}</a>
+        </div>
+        {{end}}
+        {{if .Result.Overwritten}}
+        <div class="url-row url-row-sub">
+          <input class="input mono" type="text" readonly value="{{.Result.BranchURL}}" aria-label="{{call $.Tr "分支链接"}}">
+          <button type="button" class="btn btn-ghost btn-sm" data-copy="{{.Result.BranchURL}}">{{call $.Tr "复制分支链接"}}</button>
+          <a class="btn btn-ghost btn-sm" href="{{.Result.BranchURL}}" target="_blank" rel="noopener noreferrer" title="{{call $.Tr "在新窗口打开分支链接"}}">{{call $.Tr "打开"}}</a>
+        </div>
+        {{else if and .Result.ImmutableURL (ne .Result.URL .Result.ImmutableURL)}}
+        <div class="url-row url-row-sub">
+          <input class="input mono" type="text" readonly value="{{.Result.ImmutableURL}}" aria-label="{{call $.Tr "commit 不可变链接"}}">
+          <button type="button" class="btn btn-ghost btn-sm" data-copy="{{.Result.ImmutableURL}}">{{call $.Tr "复制固定链接"}}</button>
+          <a class="btn btn-ghost btn-sm" href="{{.Result.ImmutableURL}}" target="_blank" rel="noopener noreferrer" title="{{call $.Tr "在新窗口打开固定链接"}}">{{call $.Tr "打开"}}</a>
+        </div>
+        {{end}}
+        <div class="result-meta">
+          <span class="mono" title="{{.Result.SHA256}}">{{call $.Tr "SHA-256 %s" (shortHash .Result.SHA256)}}</span>
+          <span>·</span><span>{{humanSize .Result.Size}}</span>
+          <span>·</span><span>{{.Result.MimeType}}</span>
+          <span>·</span><span class="mono">{{.Result.Path}}</span>
+        </div>
+      </div>
+    </div>
+    {{end}}
+  {{end}}
+  </div>
+  <div class="results-pager" id="results-pager" hidden>
+    <button type="button" class="btn btn-ghost btn-sm" data-upload-page="prev">{{call $.Tr "上一页"}}</button>
+    <span class="pager-info">{{call $.Tr "第 1 / 1 页 · 共 0 条"}}</span>
+    <button type="button" class="btn btn-ghost btn-sm" data-upload-page="next">{{call $.Tr "下一页"}}</button>
+  </div>
+</section>
+
+<section id="files-panel" class="panel" data-view="{{if .ViewMode}}{{.ViewMode}}{{else}}grid{{end}}" hx-swap-oob="outerHTML"
+  hx-get="/app/files" hx-trigger="ctx-changed from:body" hx-include="#ctx-form" hx-swap="outerHTML">
+  {{template "files_inner" .}}
+</section>
+{{template "toast_oob" .}}
+{{end}}

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}" data-theme="{{.Theme}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{call $.Tr "红茶图床工具箱"}} · {{call $.Tr "登录"}}</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <script>window.__IMG_HUB_I18N__ = {{.I18NJSON}};</script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="login-body">
+  <div class="login-card">
+    <a href="/" title="imghub.redtea.top">
+      <svg class="brand-logo login-logo" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" fill="none">
+        <rect x="4" y="5" width="16" height="16" rx="4" stroke="currentColor" stroke-width="2" opacity=".5"/>
+        <rect x="11" y="10" width="17" height="16" rx="4" fill="var(--panel)" stroke="currentColor" stroke-width="2.2"/>
+        <circle cx="16" cy="15" r="1.8" fill="currentColor"/>
+        <path d="m13.5 23 3.2-3.4 2.3 2.2 2.4-2.8 3.1 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+    <h1>imghub.redtea.top</h1>
+    <div class="login-brand-name">{{call $.Tr "红茶图床工具箱"}}</div>
+    <p>{{if .AccountMode}}{{call $.Tr "已开启多账号模式，请使用系统账号或邮箱登录。"}}{{else}}{{call $.Tr "请输入系统账号或邮箱与密码。"}}{{end}}</p>
+    <a class="lang-btn login-lang" href="/app/lang?lang={{if eq .Lang "zh"}}en{{else}}zh{{end}}&next={{.CurrentPath | urlquery}}" title="{{call $.Tr "切换语言 / Switch language"}}">{{if eq .Lang "zh"}}EN{{else}}中文{{end}}</a>
+    {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+    {{if .Sent}}<div class="alert alert-success">{{.Sent}}</div>{{end}}
+    {{if .EmailAuthEnabled}}
+    <div class="auth-tabs" role="tablist">
+      <button type="button" class="auth-tab{{if ne .Tab "email"}} active{{end}}" data-auth-tab="password" role="tab">{{call $.Tr "密码登录"}}</button>
+      <button type="button" class="auth-tab{{if eq .Tab "email"}} active{{end}}" data-auth-tab="email" role="tab">{{call $.Tr "邮箱验证码"}}</button>
+    </div>
+    {{end}}
+    <div class="auth-pane{{if and .EmailAuthEnabled (eq .Tab "email")}}{{else}} active{{end}}" data-auth-pane="password">
+      <form method="post" action="/app/login">
+        <input class="input" type="text" name="username" placeholder="{{call $.Tr "系统账号或邮箱，如 admin"}}" value="{{.Username}}" autofocus required autocomplete="username">
+        <input class="input" type="password" name="password" placeholder="{{call $.Tr "密码"}}" required autocomplete="current-password">
+        <button class="btn btn-primary" type="submit">{{call $.Tr "登录"}}</button>
+      </form>
+      {{if .AuthToken}}
+      <div class="login-token-alt">
+        <span>{{call $.Tr "或使用服务访问令牌"}} <code>IMG_HUB_AUTH_TOKEN</code></span>
+        <form method="post" action="/app/login">
+          <input class="input" type="password" name="token" placeholder="{{call $.Tr "访问令牌"}}" autocomplete="off">
+          <button class="btn btn-ghost" type="submit">{{call $.Tr "令牌登录"}}</button>
+        </form>
+      </div>
+      {{end}}
+    </div>
+    {{if .EmailAuthEnabled}}
+    <div class="auth-pane{{if eq .Tab "email"}} active{{end}}" data-auth-pane="email">
+      <form method="post" action="/app/email/login">
+        <input class="input" type="email" name="email" placeholder="{{call $.Tr "邮箱地址"}}" value="{{.Email}}" required autocomplete="email">
+        <div class="code-row">
+          <input class="input" type="text" name="code" placeholder="{{call $.Tr "6 位验证码"}}" inputmode="numeric" maxlength="6" required autocomplete="one-time-code">
+          <button class="btn btn-ghost" type="button" data-send-code="login">{{call $.Tr "发送验证码"}}</button>
+        </div>
+        <button class="btn btn-primary" type="submit">{{call $.Tr "验证码登录"}}</button>
+        <p class="modal-hint">{{call $.Tr "首次使用邮箱验证码登录将自动创建账号，随后设置登录密码。"}}</p>
+      </form>
+      <div class="code-feedback" data-code-feedback hidden></div>
+    </div>
+    {{end}}
+    {{if .EmailRegisterEnabled}}
+    <div class="auth-foot">
+      <span>{{call $.Tr "还没有账号？"}}</span>
+      <a href="/app/register">{{call $.Tr "邮箱注册"}}</a>
+    </div>
+    {{end}}
+  </div>
+</body>
+</html>

@@ -1,0 +1,65 @@
+{{define "frag_navigator.html"}}
+<section id="navigator-panel" class="panel nav-panel"
+  hx-get="/app/navigator" hx-trigger="repo-changed from:body" hx-include="#ctx-form" hx-swap="outerHTML">
+  <div class="panel-head nav-panel-head">
+    <h3>{{call $.Tr "资源导航"}}</h3>
+    <div class="nav-head-actions">
+      <button type="button" class="btn btn-primary btn-sm nav-add-btn" data-modal-open="modal-account">{{call $.Tr "+ 账号"}}</button>
+      <button type="button" class="btn btn-sm nav-add-btn nav-add-repo" data-modal-open="modal-repo"
+        {{if not .Accounts}}disabled title="{{call $.Tr "请先添加账号"}}"{{end}}>{{call $.Tr "+ 仓库"}}</button>
+    </div>
+  </div>
+
+  <div class="nav-tree">
+    {{$selected := printf "%s/%s" .SelectedOwner .SelectedRepo}}
+    {{range .Accounts}}
+    {{$acct := .}}
+    {{$hasActive := false}}
+    {{range $.Repos}}{{if and (eq .AccountID $acct.ID) (eq .FullName $selected)}}{{$hasActive = true}}{{end}}{{end}}
+    <div class="nav-group{{if not $hasActive}} collapsed{{end}}" data-account="{{.Name}}">
+      <div class="nav-group-head" data-toggle-group role="button" tabindex="0" title="{{call $.Tr "点击展开或收起"}}">
+        <button type="button" class="nav-caret" aria-label="{{call $.Tr "展开或收起"}}" title="{{call $.Tr "展开或收起"}}">▾</button>
+        <span class="nav-group-icon">◈</span>
+        <span class="nav-group-title" title="{{.Name}}">{{.Name}}</span>
+        <span class="nav-group-count" title="{{call $.Tr "已登记仓库数"}}">{{.RepositoryCount}}</span>
+        <button type="button" class="mini-btn" title="{{call $.Tr "编辑账号"}}"
+          data-edit-modal="modal-account-edit" data-edit-id="{{.ID}}"
+          data-edit-name="{{.Name}}">✎</button>
+        <button type="button" class="mini-btn mini-danger"
+          data-confirm="{{call $.Tr "删除账号 %s 及其本地仓库登记与上传索引？不会删除 GitHub 远端仓库。" .Name}}"
+          hx-post="/app/accounts/delete" hx-trigger="confirm-ok" hx-vals='{"id":{{.ID}}}' hx-include="#ctx-form"
+          hx-target="#navigator-panel" hx-swap="outerHTML"
+          title="{{call $.Tr "删除账号"}}">×</button>
+      </div>
+      <div class="nav-children">
+        {{range $.Repos}}
+        {{if eq .AccountID $acct.ID}}
+        <div class="nav-leaf-row{{if eq .FullName $selected}} active{{end}}">
+          <button type="button" class="nav-leaf"
+            data-switch-repo="{{.FullName}}" title="{{.FullName}}">
+            <span class="repo-dot {{if .Private}}private{{end}}"></span>
+            <span class="nav-leaf-name mono">{{repoName .FullName}}</span>
+          </button>
+          <button type="button" class="mini-btn mini-danger nav-leaf-del"
+            data-confirm="{{call $.Tr "移除 %s 的本地登记与上传索引？不会删除 GitHub 仓库文件。" .FullName}}"
+            hx-post="/app/repositories/delete" hx-trigger="confirm-ok" hx-vals='{"id":{{.ID}}}' hx-include="#ctx-form"
+            hx-target="#navigator-panel" hx-swap="outerHTML"
+            title="{{call $.Tr "移除仓库登记"}}">×</button>
+        </div>
+        {{end}}
+        {{end}}
+      </div>
+    </div>
+    {{else}}
+    <div class="repo-empty">
+      <span class="repo-empty-icon">◈</span>
+      <p>{{call $.Tr "暂无账号"}}</p>
+      <button type="button" class="btn btn-primary btn-sm" data-modal-open="modal-account">{{call $.Tr "+ 账号"}}</button>
+    </div>
+    {{end}}
+  </div>
+  <div class="panel-loading" aria-hidden="true"><i class="spinner"></i> {{call $.Tr "加载中…"}}</div>
+</section>
+{{template "toast_oob" .}}
+{{template "form_error_oob" .}}
+{{end}}

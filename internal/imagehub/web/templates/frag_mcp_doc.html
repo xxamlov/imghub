@@ -1,0 +1,57 @@
+  <!-- MCP 接入文档 -->
+  <div class="modal-overlay" id="mcp-doc-modal" hidden>
+    <div class="modal-card mcp-doc-card" role="dialog" aria-modal="true" aria-labelledby="mcp-doc-title">
+      <div class="modal-head">
+        <div class="modal-heading">
+          <span class="modal-icon">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 16H7a4 4 0 0 1 0-8h2.5"/><path d="M14.5 8H17a4 4 0 0 1 0 8h-2.5"/><path d="M8.5 12h7"/><circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"/></svg>
+          </span>
+          <div>
+            <h3 id="mcp-doc-title">{{call $.Tr "MCP 接入文档"}}</h3>
+          </div>
+        </div>
+        <button type="button" class="modal-x" data-modal-close aria-label="{{call $.Tr "关闭"}}">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body mcp-doc-body">
+        <div class="modal-field">
+          <label class="field-label">{{call $.Tr "MCP 服务地址"}}</label>
+          <div class="inline-row">
+            <input class="input mono" id="mcp-endpoint" readonly value="{{.MCPURL}}">
+            <button type="button" class="btn btn-ghost" data-copy-target="mcp-endpoint">{{call $.Tr "复制"}}</button>
+          </div>
+        </div>
+        <div class="modal-field">
+          <label class="field-label">{{call $.Tr "当前账号 MCP Token"}}</label>
+          <div class="inline-row">
+            <input class="input mono" id="mcp-token" readonly value="{{.MCPToken}}">
+            <button type="button" class="btn btn-ghost" data-copy-target="mcp-token">{{call $.Tr "复制"}}</button>
+          </div>
+        </div>
+        <div class="modal-field">
+          <div class="mcp-config-head">
+            <label class="field-label">{{call $.Tr "客户端配置示例（Cursor / Claude Desktop / Cline）"}}</label>
+            <button type="button" class="btn btn-ghost btn-sm" data-copy-target="mcp-config-example">{{call $.Tr "复制配置"}}</button>
+          </div>
+          <pre class="code-block" id="mcp-config-example">{
+  "mcpServers": {
+    "img-hub": {
+      "url": "{{.MCPURL}}",
+      "headers": {
+        "Authorization": "Bearer {{.MCPToken}}"
+      }
+    }
+  }
+}</pre>
+        </div>
+        <div class="modal-field">
+          <label class="field-label">{{call $.Tr "可用工具（8 个）"}}</label>
+          <p class="modal-hint mono">upload_image · get_image_url · list_assets · list_files · create_directory · delete_file · get_repo · list_repositories</p>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-primary" data-modal-close>{{call $.Tr "知道了"}}</button>
+      </div>
+    </div>
+  </div>

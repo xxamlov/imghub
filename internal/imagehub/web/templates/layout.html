@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}" data-theme="{{.Theme}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{call $.Tr "红茶图床工具箱"}} · {{call $.Tr "多账号图床与仓库管理"}}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='5' width='16' height='16' rx='4' fill='none' stroke='%23818cf8' stroke-width='2' opacity='.55'/%3E%3Crect x='11' y='10' width='17' height='16' rx='4' fill='%231b1c2e' stroke='%23818cf8' stroke-width='2.2'/%3E%3Ccircle cx='16' cy='15' r='1.8' fill='%23818cf8'/%3E%3Cpath d='m13.5 23 3.2-3.4 2.3 2.2 2.4-2.8 3.1 4' fill='none' stroke='%23818cf8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <script>window.__IMG_HUB_I18N__ = {{.I18NJSON}};</script>
+  <script src="/static/htmx.min.js"></script>
+  <script src="/static/app.js" defer></script>
+  <script>try{if (sessionStorage.getItem('img-hub-navigating') === '1') document.documentElement.classList.add('is-navigating');}catch(e){}</script>
+</head>
+<body>
+  <div id="route-progress" class="route-progress" aria-hidden="true"><div class="route-progress-bar"></div></div>
+  <!-- 全局上下文：与地址栏一一对应，所有 htmx 请求携带它即可还原状态 -->
+  <form id="ctx-form" class="ctx-form">
+    <input type="hidden" name="owner" id="ctx-owner" value="{{.Ctx.Owner}}">
+    <input type="hidden" name="repo" id="ctx-repo" value="{{.Ctx.Repo}}">
+    <input type="hidden" name="ref" id="ctx-ref" value="{{.Ctx.Ref}}">
+    <input type="hidden" name="path" id="ctx-path" value="{{.Ctx.Path}}">
+    <input type="hidden" name="proxy" id="ctx-proxy" value="{{.Ctx.Proxy}}">
+    <input type="hidden" name="page" id="ctx-page" value="{{.Ctx.Page}}">
+  </form>
+
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="/" title="imghub.redtea.top">
+        <svg class="brand-logo" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" fill="none">
+          <rect x="4" y="5" width="16" height="16" rx="4" stroke="currentColor" stroke-width="2" opacity=".5"/>
+          <rect x="11" y="10" width="17" height="16" rx="4" fill="var(--panel)" stroke="currentColor" stroke-width="2.2"/>
+          <circle cx="16" cy="15" r="1.8" fill="currentColor"/>
+          <path d="m13.5 23 3.2-3.4 2.3 2.2 2.4-2.8 3.1 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="brand-text">
+          <span class="brand-title">imghub.redtea.top</span>
+          <span class="brand-sub">{{call $.Tr "红茶图床工具箱"}}</span>
+        </div>
+      </a>
+    </div>
+    <div class="topbar-right">
+      <nav class="topbar-group" aria-label="{{call $.Tr "导航"}}">
+        <a class="btn btn-ghost btn-sm" href="/app/history" title="{{call $.Tr "历史记录"}}">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+          {{call $.Tr "历史记录"}}
+        </a>
+        {{if and .AccountMode .CurrentUser.IsAdmin}}
+        <a class="btn btn-ghost btn-sm" href="/app/users" title="{{call $.Tr "管理系统账号"}}">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          {{call $.Tr "账号管理"}}
+        </a>
+        {{end}}
+      </nav>
+      {{if .LoggedIn}}
+      <span class="topbar-divider" aria-hidden="true"></span>
+      <div class="topbar-group topbar-account">
+        <span class="user-chip" title="{{call $.Tr "当前登录账号"}}">{{.CurrentUser.Username}}</span>
+        <a class="icon-btn" href="/app/logout" title="{{call $.Tr "退出登录"}}" aria-label="{{call $.Tr "退出登录"}}">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg>
+        </a>
+      {{end}}
+      </div>
+      <span class="topbar-divider" aria-hidden="true"></span>
+      <div class="topbar-group topbar-tools">
+        <button class="icon-btn mcp-doc-btn" type="button" data-modal-open="mcp-doc-modal" title="{{call $.Tr "MCP 接入文档"}}" aria-label="{{call $.Tr "MCP 接入文档"}}">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 16H7a4 4 0 0 1 0-8h2.5"/><path d="M14.5 8H17a4 4 0 0 1 0 8h-2.5"/><path d="M8.5 12h7"/><circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"/></svg>
+      </button>
+      {{if .CurrentUser.IsAdmin}}
+      <button class="icon-btn" type="button" data-modal-open="settings-modal" title="{{call $.Tr "设置"}}" aria-label="{{call $.Tr "设置"}}">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+      </button>
+      {{end}}
+      <button class="icon-btn" id="theme-toggle" type="button" title="{{call $.Tr "切换明暗主题"}}" aria-label="{{call $.Tr "切换主题"}}">
+        <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      </button>
+        <a class="lang-btn" href="/app/lang?lang={{if eq .Lang "zh"}}en{{else}}zh{{end}}&next={{.CurrentPath | urlquery}}" title="{{call $.Tr "切换语言 / Switch language"}}">{{if eq .Lang "zh"}}EN{{else}}中文{{end}}</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="sidebar">
+      <section id="navigator-panel-host">
+        {{template "frag_navigator.html" (dict "Accounts" .Accounts "Repos" .Repos "SelectedOwner" .Ctx.Owner "SelectedRepo" .Ctx.Repo "Error" "" "Saved" "" "Toast" "" "ToastKind" "" "Tr" .Tr)}}
+      </section>
+    </aside>
+
+    <main class="workspace">
+      <div class="page-head">
+        <div class="upload-target-chip" title="{{call $.Tr "上传目录跟随当前浏览路径"}}">
+          <span class="chip-label">{{call $.Tr "上传地址"}}</span>
+          <code class="mono" id="upload-target-label">{{if .Ctx.Owner}}{{.Ctx.Owner}}/{{.Ctx.Repo}}{{if .Ctx.Path}}/{{.Ctx.Path}}{{end}}{{else}}{{call $.Tr "未选择仓库"}}{{end}}</code>
+        </div>
+        <div class="page-head-controls">
+          <div class="target-chip cdn-chip cdn-picker" id="cdn-picker" title="{{call $.Tr "切换 CDN 镜像"}}">
+            <span class="chip-label">{{call $.Tr "CDN 镜像"}}</span>
+            <button type="button" class="cdn-trigger" id="cdn-select" aria-haspopup="listbox" aria-expanded="false">
+              <span class="cdn-trigger-name">{{range .CDNMirrors}}{{if eqStr .URL $.CDNBase}}{{call $.Tr .Name}}{{end}}{{end}}</span>
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <code class="cdn-current-url mono" id="cdn-current-url">{{.CDNBase}}</code>
+            <div class="cdn-menu" id="cdn-menu" role="listbox" hidden>
+              {{range .CDNMirrors}}
+              <button type="button" class="cdn-menu-item{{if eqStr .URL $.CDNBase}} active{{end}}" role="option" data-cdn-url="{{.URL}}" aria-selected="{{if eqStr .URL $.CDNBase}}true{{else}}false{{end}}">
+                <span class="cdn-menu-top"><span class="cdn-menu-name">{{call $.Tr .Name}}</span><span class="cdn-menu-desc">{{call $.Tr .Desc}}</span></span>
+                <span class="cdn-menu-url mono">{{.URL}}</span>
+              </button>
+              {{end}}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="upload-card">
+        <form id="upload-form" enctype="multipart/form-data"
+          hx-post="/app/upload" hx-include="#ctx-form" hx-target="#upload-results"
+          hx-swap="outerHTML" hx-indicator="#upload-indicator">
+          <div class="dropzone" id="dropzone">
+            <input type="file" name="files" id="file-input" multiple hidden>
+            <div class="dropzone-icon">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            </div>
+            <div class="dropzone-title">{{call $.Tr "拖拽文件到这里，或 "}}<span>{{call $.Tr "点击选择文件"}}</span></div>
+            <div class="dropzone-sub" id="max-bytes-hint">{{call $.Tr "单文件 ≤ %s" .MaxBytesMB}}</div>
+            <div class="selected-files" id="selected-files" hidden></div>
+          </div>
+          <div class="upload-bar">
+            <div class="config-zone" id="config-zone"
+              data-cfg-convert-format="{{.Transform.ConvertFormat}}"
+              data-cfg-thumb-enabled="{{.Transform.ThumbEnabled}}"
+              data-cfg-thumb-width="{{.Transform.ThumbMaxWidth}}"
+              data-cfg-thumb-height="{{.Transform.ThumbMaxHeight}}"
+              data-cfg-thumb-fit="{{.Transform.ThumbFit}}">
+              <div class="cfg-picker" id="convert-picker">
+                <span class="chip-label">{{call $.Tr "格式转换"}}</span>
+                <button type="button" class="cfg-trigger" id="convert-select" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="cfg-trigger-name" id="convert-label">{{if eq .Transform.ConvertFormat "webp"}}WebP{{else if eq .Transform.ConvertFormat "jpg"}}JPG{{else}}{{call $.Tr "不转换"}}{{end}}</span>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="cfg-menu" id="convert-menu" role="listbox" hidden>
+                  <button type="button" class="cfg-menu-item{{if not .Transform.ConvertFormat}} active{{end}}" role="option" data-convert-format="" aria-selected="{{if not .Transform.ConvertFormat}}true{{else}}false{{end}}">{{call $.Tr "不转换"}}</button>
+                  <button type="button" class="cfg-menu-item{{if eq .Transform.ConvertFormat "webp"}} active{{end}}" role="option" data-convert-format="webp" aria-selected="{{if eq .Transform.ConvertFormat "webp"}}true{{else}}false{{end}}">WebP</button>
+                  <button type="button" class="cfg-menu-item{{if eq .Transform.ConvertFormat "jpg"}} active{{end}}" role="option" data-convert-format="jpg" aria-selected="{{if eq .Transform.ConvertFormat "jpg"}}true{{else}}false{{end}}">JPG</button>
+                </div>
+              </div>
+              <div class="cfg-picker" id="thumb-picker">
+                <span class="chip-label">{{call $.Tr "缩略图"}}</span>
+                <button type="button" class="cfg-trigger" id="thumb-select" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="cfg-trigger-name" id="thumb-label">{{if not .Transform.ThumbEnabled}}{{call $.Tr "不生成"}}{{else if and (eq .Transform.ThumbMaxWidth .Transform.ThumbMaxHeight) (or (eq .Transform.ThumbMaxWidth 128) (eq .Transform.ThumbMaxWidth 256) (eq .Transform.ThumbMaxWidth 320) (eq .Transform.ThumbMaxWidth 480) (eq .Transform.ThumbMaxWidth 640) (eq .Transform.ThumbMaxWidth 1080))}}{{.Transform.ThumbMaxWidth}}p{{else}}{{call $.Tr "自定义 %d×%d" .Transform.ThumbMaxWidth .Transform.ThumbMaxHeight}}{{end}}</span>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="cfg-menu cfg-menu-wide" id="thumb-menu" role="listbox" hidden>
+                  <div class="cfg-menu-title">{{call $.Tr "最大边限制"}}</div>
+                  <button type="button" class="cfg-menu-item{{if not .Transform.ThumbEnabled}} active{{end}}" data-thumb-preset="off">{{call $.Tr "不生成"}}</button>
+                  <button type="button" class="cfg-menu-item{{if and .Transform.ThumbEnabled (eq .Transform.ThumbMaxWidth 128) (eq .Transform.ThumbMaxHeight 128)}} active{{end}}" data-thumb-preset="128">128p</button>
+                  <button type="button" class="cfg-menu-item{{if and .Transform.ThumbEnabled (eq .Transform.ThumbMaxWidth 256) (eq .Transform.ThumbMaxHeight 256)}} active{{end}}" data-thumb-preset="256">256p</button>
+                  <button type="button" class="cfg-menu-item{{if and .Transform.ThumbEnabled (eq .Transform.ThumbMaxWidth 320) (eq .Transform.ThumbMaxHeight 320)}} active{{end}}" data-thumb-preset="320">320p</button>
+                  <button type="button" class="cfg-menu-item{{if and .Transform.ThumbEnabled (eq .Transform.ThumbMaxWidth 480) (eq .Transform.ThumbMaxHeight 480)}} active{{end}}" data-thumb-preset="480">480p</button>
+                  <button type="button" class="cfg-menu-item{{if and .Transform.ThumbEnabled (eq .Transform.ThumbMaxWidth 640) (eq .Transform.ThumbMaxHeight 640)}} active{{end}}" data-thumb-preset="640">640p</button>
+                  <button type="button" class="cfg-menu-item{{if and .Transform.ThumbEnabled (eq .Transform.ThumbMaxWidth 1080) (eq .Transform.ThumbMaxHeight 1080)}} active{{end}}" data-thumb-preset="1080">1080p</button>
+                  <div class="cfg-custom-size">
+                    <span>{{call $.Tr "自定义"}}</span>
+                    <input type="number" class="input" id="thumb-size" min="16" max="4096" value="{{.Transform.ThumbMaxWidth}}" aria-label="{{call $.Tr "缩略图最大边像素"}}">
+                    <span>p</span>
+                    <button type="button" class="mini-btn" id="thumb-apply">{{call $.Tr "应用"}}</button>
+                  </div>
+                </div>
+              </div>
+              <div class="cfg-picker" id="fit-picker"{{if not .Transform.ThumbEnabled}} hidden{{end}}>
+                <span class="chip-label">{{call $.Tr "填充模式"}}</span>
+                <button type="button" class="cfg-trigger" id="fit-select" aria-haspopup="listbox" aria-expanded="false">
+                  <span class="cfg-trigger-name" id="fit-label">{{if eq .Transform.ThumbFit "cover"}}{{call $.Tr "裁剪"}}{{else if eq .Transform.ThumbFit "fill"}}{{call $.Tr "拉伸"}}{{else}}{{call $.Tr "等比"}}{{end}}</span>
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="cfg-menu cfg-menu-fit" id="fit-menu" role="listbox" hidden>
+                  <div class="cfg-menu-title">{{call $.Tr "缩略图填充模式"}}</div>
+                  <button type="button" class="cfg-menu-item fit-option{{if eq .Transform.ThumbFit "contain"}} active{{end}}" data-thumb-fit="contain">
+                    <svg class="fit-diagram" viewBox="0 0 44 32" aria-hidden="true">
+                      <rect class="fit-frame" x="1" y="1" width="42" height="30" rx="3"/>
+                      <rect class="fit-shape" x="9" y="6" width="26" height="20" rx="2"/>
+                      <line class="fit-guide" x1="1" y1="16" x2="9" y2="16"/><line class="fit-guide" x1="35" y1="16" x2="43" y2="16"/>
+                    </svg>
+                    <span class="fit-text"><span class="fit-name">{{call $.Tr "等比缩放"}}</span><span class="fit-desc">{{call $.Tr "完整保留，不裁剪不放大"}}</span></span>
+                  </button>
+                  <button type="button" class="cfg-menu-item fit-option{{if eq .Transform.ThumbFit "cover"}} active{{end}}" data-thumb-fit="cover">
+                    <svg class="fit-diagram" viewBox="0 0 44 32" aria-hidden="true">
+                      <rect class="fit-frame" x="1" y="1" width="42" height="30" rx="3"/>
+                      <clipPath id="fit-cover-clip"><rect x="2" y="2" width="40" height="28" rx="2"/></clipPath>
+                      <rect class="fit-shape" x="-5" y="2" width="54" height="28" rx="2" clip-path="url(#fit-cover-clip)"/>
+                    </svg>
+                    <span class="fit-text"><span class="fit-name">{{call $.Tr "等比裁剪"}}</span><span class="fit-desc">{{call $.Tr "按比例铺满，居中裁掉多余"}}</span></span>
+                  </button>
+                </div>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="results-restore" hidden>{{call $.Tr "显示上传结果"}}</button>
+            </div>
+            <div class="upload-actions">
+              <span class="htmx-indicator" id="upload-indicator"><i class="spinner"></i> {{call $.Tr "上传中..."}}</span>
+              <button class="btn btn-primary" type="submit" id="upload-btn" disabled>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2"/></svg>
+                {{call $.Tr "上传文件"}}
+              </button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <section id="upload-results" class="results-slot"></section>
+
+      {{template "frag_files.html" (dict "Ctx" .Ctx "Files" .Files "Error" .FilesError "Branches" .Branches "BranchesError" .BranchesError "Breadcrumbs" .Breadcrumbs "Page" .Page "PageSize" .PageSize "Total" .Total "TotalPages" .TotalPages "ViewMode" .ViewMode "Toast" "" "ToastKind" "" "Tr" .Tr)}}
+    </main>
+  </div>
+
+  <!-- 所有弹窗挂在 body 根部，避免被侧栏 sticky/overflow 的层叠上下文裁切 -->
+  <div class="modal-overlay" id="settings-modal" hidden>
+    <div class="modal-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-head">
+        <div class="modal-heading">
+          <span class="modal-icon">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          </span>
+          <div>
+            <h3 id="settings-title">{{call $.Tr "设置"}}</h3>
+          </div>
+        </div>
+        <div class="modal-head-actions">
+          <button type="button" class="modal-x" data-modal-close aria-label="{{call $.Tr "关闭"}}">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="settings-shell">
+        <nav class="settings-tabs" role="tablist" aria-label="{{call $.Tr "设置分类"}}">
+          <button type="button" class="settings-tab active" data-settings-tab="proxy" role="tab" aria-selected="true">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg>
+            {{call $.Tr "连接与代理"}}
+          </button>
+          <button type="button" class="settings-tab" data-settings-tab="convert" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h13l-3-3M20 17H7l3 3"/><path d="M17 7l-3 3M7 17l3-3"/></svg>
+            {{call $.Tr "转换任务"}}
+          </button>
+          <button type="button" class="settings-tab" data-settings-tab="runtime" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>
+            {{call $.Tr "运行参数"}}
+          </button>
+          <button type="button" class="settings-tab" data-settings-tab="mail" role="tab" aria-selected="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+            {{call $.Tr "邮箱与邮件"}}
+          </button>
+        </nav>
+        <div class="settings-panes">
+          <section class="settings-pane active" data-settings-pane="proxy" role="tabpanel">
+            <div class="modal-subhead">
+              <h4>{{call $.Tr "账号模式"}}</h4>
+              <span class="tag" id="account-mode-status-tag">{{if .AccountMode}}{{call $.Tr "已开启"}}{{else}}{{call $.Tr "未开启"}}{{end}}</span>
+            </div>
+            <div class="modal-field">
+              <div class="switch-row">
+                <div>
+                  <label class="field-label" for="account-mode-switch" style="margin:0">{{call $.Tr "启用多系统账号模式"}}</label>
+                </div>
+                <label class="switch" title="{{call $.Tr "开启或关闭多系统账号模式"}}">
+                  <input type="checkbox" id="account-mode-switch" name="enabled"
+                    hx-post="/app/settings/account-mode" hx-trigger="change" hx-include="#account-mode-switch" hx-target="#account-mode-result" hx-swap="innerHTML"
+                    {{if .AccountMode}}checked{{end}}>
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+            </div>
+            <div id="account-mode-result"></div>
+            <hr class="modal-divider">
+            <div class="modal-subhead">
+              <h4>{{call $.Tr "连接与代理"}}</h4>
+              <span class="tag" id="proxy-status-tag">{{if .ProxyLabel}}{{.ProxyLabel}}{{else}}{{call $.Tr "直连"}}{{end}}</span>
+            </div>
+            <div class="modal-field">
+              <div class="switch-row">
+                <div>
+                  <label class="field-label" for="proxy-enabled-switch" style="margin:0">{{call $.Tr "启用代理"}}</label>
+                </div>
+                <label class="switch" title="{{call $.Tr "启用或停用全局代理"}}">
+                  <input type="checkbox" id="proxy-enabled-switch" name="enabled"
+                    hx-post="/app/settings/proxy" hx-trigger="change" hx-include="#proxy-enabled-switch" hx-target="#proxy-switch-result" hx-swap="innerHTML"
+                    {{if .ProxyEnabled}}checked{{end}}>
+                  <span class="switch-track"></span>
+                </label>
+              </div>
+            </div>
+            <div id="proxy-switch-result"></div>
+            <div class="modal-field proxy-override{{if not .ProxyEnabled}} disabled{{end}}" id="proxy-override">
+              <label class="field-label" for="proxy-input">{{call $.Tr "覆盖代理"}}</label>
+              <div class="inline-row">
+                <input id="proxy-input" class="input" type="text" name="proxy" placeholder="http://localhost:7890" value="{{.Ctx.Proxy}}" spellcheck="false" {{if not .ProxyEnabled}}disabled{{end}}>
+                <button class="btn" type="button" id="proxy-apply" {{if not .ProxyEnabled}}disabled{{end}}>{{call $.Tr "应用"}}</button>
+              </div>
+            </div>
+          </section>
+          <section class="settings-pane" data-settings-pane="convert" role="tabpanel">
+            <div class="modal-subhead">
+              <h4>{{call $.Tr "转换任务"}}</h4>
+              <span class="tag" id="concurrency-status-tag">{{call $.Tr "%d 并发" .ConvertConcurrency}}</span>
+            </div>
+            <div class="modal-field">
+              <label class="field-label" for="convert-concurrency-input">{{call $.Tr "格式转换与缩略图生成并发数"}}</label>
+              <div class="inline-row">
+                <input id="convert-concurrency-input" class="input" type="number" name="concurrency" min="1" max="32" value="{{.ConvertConcurrency}}">
+                <button class="btn" type="button" id="convert-concurrency-apply"
+                  hx-post="/app/settings/concurrency" hx-trigger="click"
+                  hx-include="#convert-concurrency-input" hx-target="#convert-concurrency-result" hx-swap="innerHTML">{{call $.Tr "保存"}}</button>
+              </div>
+            </div>
+            <div id="convert-concurrency-result"></div>
+          </section>
+          <section class="settings-pane" data-settings-pane="runtime" role="tabpanel">
+            <div class="modal-subhead">
+              <h4>{{call $.Tr "运行参数"}}</h4>
+              <span class="tag" id="max-bytes-status-tag">{{.MaxBytesMB}}</span>
+            </div>
+            <div class="modal-field">
+              <label class="field-label" for="max-bytes-input">{{call $.Tr "单文件上限（MB）"}}</label>
+              <div class="inline-row">
+                <input id="max-bytes-input" class="input" type="number" name="max_bytes_mb" min="1" max="100" value="{{.MaxBytesMBValue}}">
+                <button class="btn" type="button" id="max-bytes-apply"
+                  hx-post="/app/settings/max-bytes" hx-trigger="click"
+                  hx-include="#max-bytes-input" hx-target="#max-bytes-result" hx-swap="innerHTML">{{call $.Tr "保存"}}</button>
+              </div>
+            </div>
+            <div id="max-bytes-result"></div>
+            <dl class="kv">
+              <div><dt>{{call $.Tr "Git Data 阈值"}}</dt><dd>{{humanSize .Config.GitDataThreshold}}</dd></div>
+              <div><dt>{{call $.Tr "数据库"}}</dt><dd class="mono truncate" title="{{.Config.DBPath}}">{{.Config.DBPath}}</dd></div>
+              <div><dt>{{call $.Tr "MCP 端点"}}</dt><dd class="mono">{{.Config.MCPPath}}</dd></div>
+              <div><dt>{{call $.Tr "MCP 服务地址"}}</dt><dd class="mono truncate" title="{{.MCPURL}}">{{.MCPURL}}</dd></div>
+            </dl>
+          </section>
+          <section class="settings-pane" data-settings-pane="mail" role="tabpanel">
+            <div class="modal-subhead">
+              <h4>{{call $.Tr "邮箱注册与邮件服务"}}</h4>
+              <span class="tag" id="mail-status-tag">{{if .Mail.Enabled}}{{call $.Tr "已开启"}}{{else}}{{call $.Tr "未开启"}}{{end}}</span>
+            </div>
+            <div data-mail-config>
+              <div class="modal-field">
+                <div class="switch-row">
+                  <div>
+                    <label class="field-label" for="email-auth-switch" style="margin:0">{{call $.Tr "启用邮箱注册与验证码登录"}}</label>
+                  </div>
+                  <label class="switch" title="{{call $.Tr "开启或关闭邮箱验证登录"}}">
+                    <input type="checkbox" id="email-auth-switch" name="email_auth_enabled" {{if .Mail.Enabled}}checked{{end}}>
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+              </div>
+              <div class="modal-field">
+                <div class="switch-row">
+                  <div>
+                    <label class="field-label" for="email-register-switch" style="margin:0">{{call $.Tr "允许邮箱注册新账号"}}</label>
+                  </div>
+                  <label class="switch" title="{{call $.Tr "开启或关闭邮箱注册"}}">
+                    <input type="checkbox" id="email-register-switch" name="email_register_enabled" {{if .Mail.RegisterEnabled}}checked{{end}}>
+                    <span class="switch-track"></span>
+                  </label>
+                </div>
+              </div>
+              <hr class="modal-divider">
+              <div class="modal-field">
+                <label class="field-label" for="mail-api-url">{{call $.Tr "邮件 API 地址"}}</label>
+                <input id="mail-api-url" class="input mono" type="url" name="mail_api_url" value="{{.Mail.APIURL}}" placeholder="https://api.oqumail.com/api/v1/emails" spellcheck="false">
+              </div>
+              <div class="modal-field">
+                <label class="field-label" for="mail-api-key">{{call $.Tr "API Key"}}{{if .Mail.HasAPIKey}} <span class="tag">{{call $.Tr "已配置"}}</span>{{end}}</label>
+                <input id="mail-api-key" class="input mono" type="password" name="mail_api_key" placeholder="{{if .Mail.HasAPIKey}}{{call $.Tr "留空保持原值"}}{{else}}YOUR_API_KEY{{end}}" autocomplete="new-password">
+              </div>
+              <div class="modal-field">
+                <label class="field-label" for="mail-from">{{call $.Tr "发送人邮箱"}}</label>
+                <input id="mail-from" class="input" type="email" name="mail_from" value="{{.Mail.From}}" placeholder="sender@example.com">
+              </div>
+              <div class="modal-field">
+                <label class="field-label" for="mail-from-name">{{call $.Tr "发件人名称"}}</label>
+                <input id="mail-from-name" class="input" type="text" name="mail_from_name" value="{{.Mail.FromName}}">
+              </div>
+            </div>
+            <div class="modal-inline-actions">
+              <button class="btn" type="button" hx-post="/app/settings/mail" hx-trigger="click"
+                hx-include="[data-mail-config]" hx-target="#mail-result" hx-swap="innerHTML">{{call $.Tr "保存邮件配置"}}</button>
+            </div>
+            <div id="mail-result"></div>
+            <hr class="modal-divider">
+            <div class="modal-field">
+              <label class="field-label" for="mail-test-email">{{call $.Tr "发送测试邮件"}}</label>
+              <div class="inline-row">
+                <input id="mail-test-email" class="input" type="email" name="test_email" placeholder="you@example.com">
+                <button class="btn btn-ghost" type="button" hx-post="/app/settings/mail/test" hx-trigger="click"
+                  hx-include="#mail-test-email" hx-target="#mail-test-result" hx-swap="innerHTML">{{call $.Tr "发送测试"}}</button>
+              </div>
+              <div id="mail-test-result"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal-account" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-account-title">
+      <div class="modal-head">
+        <div class="modal-heading">
+          <span class="modal-icon">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6m-3-3h6"/></svg>
+          </span>
+          <div>
+            <h3 id="modal-account-title">{{call $.Tr "添加 GitHub 账号"}}</h3>
+          </div>
+        </div>
+        <button type="button" class="modal-x" data-modal-close aria-label="{{call $.Tr "关闭"}}">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="nav-account-form" hx-post="/app/accounts" hx-include="#ctx-form" hx-target="#navigator-panel" hx-swap="outerHTML">
+        <div class="modal-body">
+          <div class="modal-field">
+            <label class="field-label" for="account-name-input">{{call $.Tr "GitHub 用户名"}}</label>
+            <input class="input" id="account-name-input" type="text" name="name" placeholder="{{call $.Tr "登录名，如 octocat"}}" required spellcheck="false">
+          </div>
+          <div class="modal-field">
+            <label class="field-label" for="account-token-input">{{call $.Tr "Personal Access Token"}}</label>
+            <input class="input" id="account-token-input" type="password" name="token" placeholder="{{call $.Tr "Contents: Read and write"}}" required autocomplete="off">
+          </div>
+          <p class="modal-hint">{{call $.Tr "没有 PAT？"}}<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">{{call $.Tr "前往 GitHub 申请 ↗"}}</a></p>
+          <div class="modal-field">
+            <label class="field-label">{{call $.Tr "PAT 权限设置示例"}}</label>
+            <button type="button" class="guide-preview" data-modal-open="guide-zoom" title="{{call $.Tr "点击放大"}}" aria-label="{{call $.Tr "点击放大"}}">
+              <img src="/static/guide.webp" alt="{{call $.Tr "GitHub PAT 权限设置示例"}}" loading="lazy">
+            </button>
+          </div>
+          <div id="account-form-error" class="form-error-slot"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-modal-close>{{call $.Tr "取消"}}</button>
+          <button class="btn btn-primary" type="submit">{{call $.Tr "保存账号"}}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal-repo" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-repo-title">
+      <div class="modal-head">
+        <div class="modal-heading">
+          <span class="modal-icon">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg>
+          </span>
+          <div>
+            <h3 id="modal-repo-title">{{call $.Tr "登记仓库"}}</h3>
+          </div>
+        </div>
+        <button type="button" class="modal-x" data-modal-close aria-label="{{call $.Tr "关闭"}}">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="nav-repo-form" hx-post="/app/repositories" hx-include="#ctx-form" hx-target="#navigator-panel" hx-swap="outerHTML">
+        <div class="modal-body">
+          <div class="modal-field">
+            <label class="field-label" for="repo-urls-input">{{call $.Tr "仓库地址（每行一个）"}}</label>
+            <textarea class="input mono textarea" id="repo-urls-input" name="urls" rows="5" placeholder="https://github.com/owner/repo1&#10;https://github.com/owner/repo2&#10;..." required spellcheck="false"></textarea>
+          </div>
+          <div id="repo-form-error" class="form-error-slot"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-modal-close>{{call $.Tr "取消"}}</button>
+          <button class="btn btn-primary" type="submit">{{call $.Tr "登记仓库"}}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal-account-edit" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-account-edit-title">
+      <div class="modal-head">
+        <div class="modal-heading">
+          <span class="modal-icon">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          </span>
+          <div>
+            <h3 id="modal-account-edit-title">{{call $.Tr "编辑 GitHub 账号"}}</h3>
+          </div>
+        </div>
+        <button type="button" class="modal-x" data-modal-close aria-label="{{call $.Tr "关闭"}}">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="nav-account-edit-form" hx-post="/app/accounts/update" hx-include="#ctx-form" hx-target="#navigator-panel" hx-swap="outerHTML">
+        <div class="modal-body">
+          <input type="hidden" name="id" value="">
+          <div class="modal-field">
+            <label class="field-label" for="edit-account-name">{{call $.Tr "GitHub 用户名"}}</label>
+            <input class="input" type="text" name="name" id="edit-account-name" readonly>
+          </div>
+          <div class="modal-field">
+            <label class="field-label" for="edit-account-token">{{call $.Tr "新 PAT"}}</label>
+            <input class="input" id="edit-account-token" type="password" name="token" placeholder="{{call $.Tr "留空表示不修改"}}" autocomplete="off">
+          </div>
+          <div id="account-edit-form-error" class="form-error-slot"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-modal-close>{{call $.Tr "取消"}}</button>
+          <button class="btn btn-primary" type="submit">{{call $.Tr "保存修改"}}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="modal-mkdir" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-mkdir-title">
+      <div class="modal-head">
+        <div class="modal-heading">
+          <span class="modal-icon">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/><path d="M12 11v5m-2.5-2.5h5"/></svg>
+          </span>
+          <div>
+            <h3 id="modal-mkdir-title">{{call $.Tr "新建目录"}}</h3>
+          </div>
+        </div>
+        <button type="button" class="modal-x" data-modal-close aria-label="{{call $.Tr "关闭"}}">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="mkdir-form" hx-post="/app/mkdir" hx-include="#ctx-form" hx-target="#files-panel" hx-swap="outerHTML">
+        <div class="modal-body">
+          <div class="modal-field">
+            <label class="field-label" for="mkdir-dir-input">{{call $.Tr "目录名"}}</label>
+            <input class="input mono" id="mkdir-dir-input" type="text" name="dir" placeholder="{{call $.Tr "blog 或 blog/2026"}}" required spellcheck="false">
+          </div>
+          <p class="modal-hint">{{call $.Tr "当前位置："}}<code class="mono" id="mkdir-current-path"></code></p>
+          <div id="mkdir-form-error" class="form-error-slot"></div>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-modal-close>{{call $.Tr "取消"}}</button>
+          <button class="btn btn-primary" type="submit">{{call $.Tr "创建目录"}}</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  {{template "frag_mcp_doc.html" .}}
+
+  <!-- 上传与转换记录弹窗 -->
+  <div class="modal-overlay" id="activity-modal" hidden>
+    <div class="modal-card activity-card" role="dialog" aria-modal="true" aria-labelledby="activity-title">
+      <div class="modal-head">
+        <div class="modal-heading">
+          <span class="modal-icon">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+          </span>
+          <div>
+            <h3 id="activity-title">{{call $.Tr "上传与转换记录"}}</h3>
+          </div>
+        </div>
+        <button type="button" class="modal-x" data-modal-close aria-label="{{call $.Tr "关闭"}}">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body activity-body" id="activity-list"></div>
+    </div>
+  </div>
+
+  <!-- 删除按钮原地确认气泡（定位到触发按钮附近，避免原生 confirm 打断操作） -->
+  <div id="confirm-popover" class="confirm-popover" hidden role="dialog" aria-label="{{call $.Tr "确认删除"}}">
+    <div class="confirm-popover-head">
+      <span class="confirm-popover-icon">!</span>
+      <span>{{call $.Tr "确认删除"}}</span>
+    </div>
+    <p class="confirm-popover-text" id="confirm-popover-text"></p>
+    <div class="confirm-popover-actions">
+      <button type="button" class="btn btn-ghost btn-sm" data-confirm-cancel>{{call $.Tr "取消"}}</button>
+      <button type="button" class="btn btn-danger btn-sm" data-confirm-ok>{{call $.Tr "删除"}}</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay guide-zoom" id="guide-zoom" hidden data-modal-close>
+    <div class="guide-zoom-inner">
+      <img src="/static/guide.webp" alt="{{call $.Tr "GitHub PAT 权限设置示例"}}">
+    </div>
+  </div>
+
+  <div id="toast" class="toast-slot" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{{define "frag_activity.html"}}
+<div class="activity-head">
+  <div class="activity-tabs" role="tablist" aria-label="{{call $.Tr "上传与转换记录"}}">
+    <button type="button" class="activity-tab{{if eq .Kind "upload"}} active{{end}}" data-activity-kind="upload">{{call $.Tr "上传记录"}}</button>
+    <button type="button" class="activity-tab{{if eq .Kind "convert"}} active{{end}}" data-activity-kind="convert">{{call $.Tr "转换记录"}}</button>
+  </div>
+  <span class="activity-count">{{call $.Tr "第 %d / %d 页 · 共 %d 条记录" .Page .TotalPages .Total}}</span>
+</div>
+{{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+<div class="activity-list">
+  {{range .Activities}}
+  <div class="activity-row{{if eq .Status "failed"}} activity-failed{{end}}">
+    <div class="activity-main">
+      <div class="activity-name" title="{{.Path}}">{{.Filename}}</div>
+      <div class="activity-sub">
+        <span class="mono">{{.Repository}}{{if .Path}}/{{.Path}}{{end}}</span>
+        <span>·</span><span>{{.CreatedAt.Format "2006-01-02 15:04:05"}}</span>
+        {{if .Size}}<span>·</span><span>{{humanSize .Size}}</span>{{end}}
+      </div>
+      {{if .Detail}}<div class="activity-detail">{{.Detail}}</div>{{end}}
+      {{if and (eq .Kind "convert") .ThumbEnabled}}
+      <div class="activity-detail">{{if isVideoName .Filename}}{{call $.Tr "视频首帧"}} · {{end}}{{call $.Tr "WebP 缩略图"}} {{.ThumbSize}}p · {{if eq .ThumbFit "cover"}}{{call $.Tr "等比裁剪"}}{{else}}{{call $.Tr "等比缩放"}}{{end}}</div>
+      {{else if and (eq .Kind "convert") .ConvertFormat}}
+      <div class="activity-detail mono">{{.SourceFormat}} → {{.ConvertFormat}}</div>
+      {{end}}
+    </div>
+    <div class="activity-side">
+      <span class="tag {{if eq .Status "success"}}tag-ok{{else}}tag-error{{end}}">{{if eq .Status "success"}}{{call $.Tr "成功"}}{{else}}{{call $.Tr "失败"}}{{end}}</span>
+      {{if .URL}}
+      <div class="activity-actions">
+        <button type="button" class="mini-btn" data-copy="{{.URL}}">{{call $.Tr "复制"}}</button>
+        <a class="mini-btn" href="{{.URL}}" target="_blank" rel="noopener noreferrer">{{call $.Tr "打开"}}</a>
+      </div>
+      {{end}}
+    </div>
+  </div>
+  {{else}}
+  <div class="activity-empty">{{if eq .Kind "convert"}}{{call $.Tr "暂无转换记录"}}{{else}}{{call $.Tr "暂无上传记录"}}{{end}}</div>
+  {{end}}
+</div>
+{{if gt .TotalPages 1}}
+<div class="pager">
+  <button type="button" class="btn btn-ghost btn-sm" data-activity-page="{{sub .Page 1}}" {{if le .Page 1}}disabled{{end}}>{{call $.Tr "上一页"}}</button>
+  <span class="pager-info">{{call $.Tr "第 %d / %d 页 · 共 %d 条记录" .Page .TotalPages .Total}}</span>
+  <button type="button" class="btn btn-ghost btn-sm" data-activity-page="{{add .Page 1}}" {{if ge .Page .TotalPages}}disabled{{end}}>{{call $.Tr "下一页"}}</button>
+</div>
+{{end}}
+{{end}}

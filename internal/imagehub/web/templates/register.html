@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}" data-theme="{{.Theme}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{call $.Tr "红茶图床工具箱"}} · {{call $.Tr "邮箱注册"}}</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <script>window.__IMG_HUB_I18N__ = {{.I18NJSON}};</script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body class="login-body">
+  <div class="login-card">
+    <a href="/" title="imghub.redtea.top">
+      <svg class="brand-logo login-logo" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" fill="none">
+        <rect x="4" y="5" width="16" height="16" rx="4" stroke="currentColor" stroke-width="2" opacity=".5"/>
+        <rect x="11" y="10" width="17" height="16" rx="4" fill="var(--panel)" stroke="currentColor" stroke-width="2.2"/>
+        <circle cx="16" cy="15" r="1.8" fill="currentColor"/>
+        <path d="m13.5 23 3.2-3.4 2.3 2.2 2.4-2.8 3.1 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+    <h1>imghub.redtea.top</h1>
+    <div class="login-brand-name">{{call $.Tr "红茶图床工具箱"}}</div>
+    <p>{{call $.Tr "只需邮箱与验证码即可开通独立系统账号，注册后设置登录密码。"}}</p>
+    <a class="lang-btn login-lang" href="/app/lang?lang={{if eq .Lang "zh"}}en{{else}}zh{{end}}&next={{.CurrentPath | urlquery}}" title="{{call $.Tr "切换语言 / Switch language"}}">{{if eq .Lang "zh"}}EN{{else}}中文{{end}}</a>
+    {{if .Error}}<div class="alert alert-error">{{.Error}}</div>{{end}}
+    {{if .Sent}}<div class="alert alert-success">{{.Sent}}</div>{{end}}
+    <form method="post" action="/app/register">
+      <input class="input" type="email" name="email" placeholder="{{call $.Tr "邮箱地址"}}" value="{{.Email}}" required autocomplete="email">
+      <div class="code-row">
+        <input class="input" type="text" name="code" placeholder="{{call $.Tr "6 位验证码"}}" inputmode="numeric" maxlength="6" required autocomplete="one-time-code">
+        <button class="btn btn-ghost" type="button" data-send-code="register">{{call $.Tr "发送验证码"}}</button>
+      </div>
+      <button class="btn btn-primary" type="submit">{{call $.Tr "创建账号"}}</button>
+    </form>
+    <div class="code-feedback" data-code-feedback hidden></div>
+    <div class="auth-foot">
+      <span>{{call $.Tr "已有账号？"}}</span>
+      <a href="/app/login">{{call $.Tr "返回登录"}}</a>
+    </div>
+  </div>
+</body>
+</html>
