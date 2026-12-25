@@ -235,3 +235,41 @@ func TestApplyTransformVideoWithMoovAtEnd(t *testing.T) {
 		t.Fatal("moov 在尾部的 MP4 未生成合法 WebP 缩略图")
 	}
 }
+
+// 无损 WebP 缩略图不应比原图更大：高细节 JPEG 应自动缩小画布重编码
+func TestApplyTransformThumbnailNeverLargerThanSource(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 1200, 900))
+	state := uint32(0x12345678)
+	for y := 0; y < 900; y++ {
+		for x := 0; x < 1200; x++ {
+			state = state*1664525 + 1013904223
+			v := uint8(state >> 24)
+			img.Set(x, y, color.RGBA{R: v, G: uint8(v >> 1), B: uint8((x + y) & 0xff), A: 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 88}); err != nil {
+		t.Fatal(err)
+	}
+	src := buf.Bytes()
+	if len(src) < 16*1024 {
+		t.Fatalf("测试原图应大于 16KB，实际 %d", len(src))
+	}
+	res, err := ApplyTransform(src, ".jpg", TransformConfig{
+		ThumbEnabled: true, ThumbMaxWidth: 640, ThumbMaxHeight: 640, ThumbFit: "contain",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("原图 %d B，缩略图 %d B", len(src), len(res.ThumbData))
+	if len(res.ThumbData) >= len(src) {
+		t.Fatalf("缩略图不应比原图大: thumb=%d src=%d", len(res.ThumbData), len(src))
+	}
+	cfg, err := decodeWebPConfig(res.ThumbData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Width > 640 || cfg.Height > 640 {
+		t.Fatalf("缩略图尺寸超出上限: %dx%d", cfg.Width, cfg.Height)
+	}
+}

@@ -14,6 +14,7 @@ A self-hosted image hub and repository manager built with Go / Gin and an embedd
 - **Web workbench**: URL-driven state, list/grid views, upload progress, in-place delete confirmation, dedicated history pages (uploads / conversions / activity), Chinese & English UI, and light/dark theme persisted in a cookie.
 - **System accounts and email flow**: Administrators can enable email registration and verification-code login and configure an oqumail-compatible mail API. A verification code automatically registers the account with a single email, and first-time users must set a password. Password login accepts either username or email; system accounts support keyword search.
 - **MCP server**: Streamable HTTP `/mcp` (protocol `2025-03-26`) with Bearer Token mapped to a system account, exposing 8 core tools for clients such as Cursor, Claude Desktop, and Cline.
+- **SEO and first-party analytics**: Serves `robots.txt`, `sitemap.xml`, canonical / Open Graph / Twitter Card tags, and JSON-LD. Anonymous first-party analytics (no IP, email, filename, or token collection) powers the admin `/app/analytics` dashboard with PV/UV, attribution sources, language split, and a conversion funnel.
 
 ## Quick Start
 
@@ -52,8 +53,10 @@ Sign in with the default administrator `admin` / `imghub.redtea.top` and change 
 | `/app/upload` | Workbench: resource tree, upload, file browser, directory management, settings dialog |
 | `/app/history` | Upload history, conversion history, and activity log |
 | `/app/users` | System account management (only visible when account mode is enabled) |
+| `/app/analytics` | Admin analytics dashboard (only visible when account mode is enabled): PV/UV, attribution sources, languages, and conversion funnel |
 
-- **Settings dialog** (admin only): CDN base URL, proxy switch, account mode, list/grid view, format conversion and concurrency, max file size (1–100 MB, default 20 MB), email registration / code login switches, oqumail configuration, and a test mail button.
+- **Settings dialog** (admin only): CDN base URL, proxy switch, account mode, list/grid view, format conversion and concurrency, "Enable client-side format processing" (Web uploads convert and generate thumbnails in the browser via Canvas; MCP uploads still use server-side processing), max file size (1–100 MB, default 20 MB), email registration / code login switches, oqumail configuration, and a test mail button.
+- **Promotion and analytics**: Public pages emit canonical, Open Graph / Twitter Card, and JSON-LD tags, plus `/robots.txt`, `/sitemap.xml`, and `/og.png`. First-touch attribution comes from `utm_source` / `utm_medium` / `utm_campaign` or the Referer header and is kept in an anonymous cookie. Admins can view aggregated 7 / 30 / 90-day data at `/app/analytics`. No IP addresses, emails, filenames, tokens, or third-party tracking scripts are involved.
 - The landing page `/` requires no login; all operational features live under `/app`, and signing out returns you to `/`.
 
 ## MCP Integration
@@ -131,6 +134,19 @@ Licensed under **MIT (copyright service@redtea.top) with an additional public-de
 
 - Personal use, internal deployment, modification, and distribution follow the MIT terms.
 - **Deploying this software as a publicly accessible service (binding a public domain, or offering image-hosting / MCP services to third parties) requires prior written authorization from redtea.top.** Contact: <service@redtea.top>.
+
+## Site Information and Legal Documents
+
+Bilingual "About Us" and legal texts for the hosted service are stored under `internal/imagehub/web/docs/` and served as public, login-free pages (with Chinese / English switching and a unified copyright notice `© 2026 redtea.top · Red Tea Image Toolbox` in the footer):
+
+| Document | English | 简体中文 | Web Route |
+| --- | --- | --- | --- |
+| About Us | [about.en.md](internal/imagehub/web/docs/about.en.md) | [about.zh.md](internal/imagehub/web/docs/about.zh.md) | `/about` |
+| Terms of Service | [terms.en.md](internal/imagehub/web/docs/legal/terms.en.md) | [terms.zh.md](internal/imagehub/web/docs/legal/terms.zh.md) | `/terms` |
+| Privacy Policy | [privacy.en.md](internal/imagehub/web/docs/legal/privacy.en.md) | [privacy.zh.md](internal/imagehub/web/docs/legal/privacy.zh.md) | `/privacy` |
+| Disclaimer | [disclaimer.en.md](internal/imagehub/web/docs/legal/disclaimer.en.md) | [disclaimer.zh.md](internal/imagehub/web/docs/legal/disclaimer.zh.md) | `/disclaimer` |
+
+These documents are general drafts; have them reviewed by qualified counsel against your actual operations and applicable jurisdiction before launching a public service.
 
 ## Contact
 

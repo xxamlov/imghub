@@ -99,18 +99,44 @@ func (h *handler) render(c *gin.Context, status int, name string, data interface
 		d["Tr"] = tr
 		d["I18NJSON"] = template.JS(i18nClientScript(lang))
 		d["CurrentPath"] = c.Request.URL.RequestURI()
+		h.fillTopbarData(c, d)
 		data = d
 	case indexData:
 		d.Lang, d.Tr = lang, tr
 		d.Theme = detectTheme(c)
 		d.I18NJSON = template.JS(i18nClientScript(lang))
 		d.CurrentPath = c.Request.URL.RequestURI()
+		d.ActiveNav = activeNav(c.Request.URL.Path)
 		data = d
 	case navigatorData:
 		d.Tr = tr
 		data = d
 	}
+	if isPublicSEOPage(c.Request.URL.Path) {
+		if d, ok := data.(gin.H); ok {
+			title := ""
+			if t, ok := d["LegalTitle"].(string); ok && t != "" {
+				title = t
+			}
+			if title == "" {
+				title = tr("红茶图床工具箱")
+			}
+			desc := tr("把 GitHub 仓库当作免费、可靠的对象存储。支持图片、视频、压缩包等任意格式，按系统账号隔离仓库与 CDN 配置，并可自动转换格式、生成 WebP 缩略图。")
+			for k, v := range h.seoData(c, title, desc) {
+				d[k] = v
+			}
+			d["SEOEnabled"] = true
+		}
+	}
 	c.HTML(status, name, data)
+}
+
+func isPublicSEOPage(p string) bool {
+	switch p {
+	case "/", "/about", "/terms", "/privacy", "/disclaimer", "/app/login", "/app/register":
+		return true
+	}
+	return false
 }
 
 // switchLang 供首页、登录页与工作台切换语言，持久化到 cookie 并回到当前页面。

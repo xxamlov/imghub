@@ -14,6 +14,7 @@
 - **Web 工作台**：URL 驱动状态、列表 / 网格双视图、上传进度、目录删除、独立历史页（上传记录 / 转换记录 / 活动记录）、中英文切换、深浅主题（Cookie 持久化）。
 - **系统账号与邮箱闭环**：管理员可开关邮箱注册与验证码登录，配置 oqumail 兼容邮件接口；邮箱验证码自动注册并仅发送一封邮件，首次登录强制设置密码；密码登录支持账号或邮箱；系统账号支持关键字搜索。
 - **MCP 服务**：内置 Streamable HTTP `/mcp`（协议 `2025-03-26`），Bearer Token 映射到系统账号，暴露 8 个核心工具，供 Cursor / Claude Desktop / Cline 等客户端直接调用。
+- **收录与匿名统计**：提供 `robots.txt`、`sitemap.xml`、canonical / Open Graph / Twitter Card 分享卡片与 JSON-LD；自建第一方匿名埋点（不采集 IP / 邮箱 / 文件名 / 令牌），管理员可在 `/app/analytics` 查看 PV/UV、来源归因、语言分布与转化漏斗。
 
 ## 快速开始
 
@@ -52,8 +53,10 @@ CGO_ENABLED=0 go run ./cmd/img-hub
 | `/app/upload` | 工作台：资源导航、文件上传、文件浏览、目录管理、设置弹窗 |
 | `/app/history` | 上传记录、转换记录与活动记录 |
 | `/app/users` | 管理员管理系统账号（仅账号模式开启时显示） |
+| `/app/analytics` | 管理员站点分析（仅账号模式开启时显示）：PV/UV、来源归因、语言分布与转化漏斗 |
 
-- **设置弹窗**（管理员）：CDN 基址、代理开关、账号模式、列表 / 网格视图、格式转换与并发数、单文件上限（1 ~ 100 MB，默认 20 MB）、邮箱注册 / 验证码登录开关及 oqumail 配置与测试邮件。
+- **设置弹窗**（管理员）：CDN 基址、代理开关、账号模式、列表 / 网格视图、格式转换与并发数、「开启前端格式处理」（Web 上传改由浏览器 Canvas 完成转换与缩略图，MCP 仍走服务端）、单文件上限（1 ~ 100 MB，默认 20 MB）、邮箱注册 / 验证码登录开关及 oqumail 配置与测试邮件。
+- **推广与统计**：公开页面输出 canonical、OG / Twitter Card、JSON-LD，并提供 `/robots.txt`、`/sitemap.xml`、`/og.png`；通过 `utm_source` / `utm_medium` / `utm_campaign` 或 Referer 记录首访来源（匿名 Cookie 保存），管理员可在 `/app/analytics` 按 7 / 30 / 90 天查看匿名聚合数据。统计不采集 IP、邮箱、文件名或令牌，无需第三方追踪脚本。
 - **首页与工作台**：`/` 不需要登录，所有功能操作集中在 `/app` 下；退出登录后跳转首页。
 
 ## MCP 接入
@@ -131,6 +134,19 @@ internal/ginmcp/             嵌入的 Gin MCP 框架
 
 - 个人使用、内部部署、修改与分发遵循 MIT 条款。
 - **如需将本项目部署为面向公众开放的服务（绑定公网域名、向第三方提供图床或 MCP 服务），须事先获得 redtea.top 的书面授权**，联系邮箱：<service@redtea.top>。
+
+## 站点信息与法律文档
+
+公开服务配套的中英双语关于我们与法律文本位于 `internal/imagehub/web/docs/`，并在 Web 端以免登录页面提供（支持中英文切换，页面底部统一展示版权信息 `© 2026 redtea.top · 红茶图床工具箱`）：
+
+| 文档 | 中文 | English | Web 页面 |
+| --- | --- | --- | --- |
+| 关于我们 | [about.zh.md](internal/imagehub/web/docs/about.zh.md) | [about.en.md](internal/imagehub/web/docs/about.en.md) | `/about` |
+| 服务条款 | [terms.zh.md](internal/imagehub/web/docs/legal/terms.zh.md) | [terms.en.md](internal/imagehub/web/docs/legal/terms.en.md) | `/terms` |
+| 隐私政策 | [privacy.zh.md](internal/imagehub/web/docs/legal/privacy.zh.md) | [privacy.en.md](internal/imagehub/web/docs/legal/privacy.en.md) | `/privacy` |
+| 免责声明 | [disclaimer.zh.md](internal/imagehub/web/docs/legal/disclaimer.zh.md) | [disclaimer.en.md](internal/imagehub/web/docs/legal/disclaimer.en.md) | `/disclaimer` |
+
+这些文本为通用起草稿，正式公开运营前请结合实际业务与适用法域由专业律师审阅确认。
 
 ## 联系
 

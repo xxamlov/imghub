@@ -11,6 +11,7 @@ const (
 	TableUser       = "imghub_user"
 	TableActivity   = "imghub_activity"
 	TableEmailCode  = "imghub_email_code"
+	TableWebEvent   = "imghub_web_event"
 )
 
 // User 是系统登录账号。每个系统账号拥有独立的 GitHub 账号/仓库、预览模式与 CDN 镜像设置。
@@ -181,6 +182,23 @@ type EmailCode struct {
 
 func (EmailCode) TableName() string { return TableEmailCode }
 
+// WebEvent 是匿名站点访问与关键转化事件，用于推广效果统计。
+// 不记录 IP、邮箱、文件名、令牌或任何请求参数，仅保存匿名访客标识与归因维度。
+type WebEvent struct {
+	ID        uint      `gorm:"primaryKey"`
+	VisitorID string    `gorm:"size:64;index;not null"`
+	Name      string    `gorm:"size:48;index;not null"`
+	Path      string    `gorm:"size:255;index;not null"`
+	Source    string    `gorm:"size:120;index;not null"`
+	Medium    string    `gorm:"size:60;not null"`
+	Campaign  string    `gorm:"size:120;not null"`
+	Lang      string    `gorm:"size:8;not null"`
+	Day       string    `gorm:"size:10;index;not null"`
+	CreatedAt time.Time `gorm:"index"`
+}
+
+func (WebEvent) TableName() string { return TableWebEvent }
+
 // Setting 保存服务级运行时状态（如账号模式、代理开关）。
 type Setting struct {
 	Key       string `gorm:"primaryKey;size:80"`
@@ -200,6 +218,8 @@ const (
 	SettingAccountMode = "account_mode"
 	// SettingConvertConcurrency 控制格式转换与缩略图生成的最大并发任务数。
 	SettingConvertConcurrency = "convert_concurrency"
+	// SettingClientTransform 控制 Web 上传是否由浏览器完成格式转换与缩略图生成（MCP 仍走服务端）。
+	SettingClientTransform = "client_transform"
 	// SettingMaxBytes 控制服务级单文件上限（字节），未设置时回退到启动配置 IMG_HUB_MAX_BYTES。
 	SettingMaxBytes = "max_bytes"
 	// SettingEmailAuthEnabled 控制是否启用邮箱注册与验证码登录。

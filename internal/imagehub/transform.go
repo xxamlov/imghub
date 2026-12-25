@@ -99,7 +99,7 @@ func ApplyTransform(data []byte, ext string, cfg TransformConfig) (TransformResu
 			out.ThumbErr = err
 			return out, nil
 		}
-		thumb, err := encodeWebPThumbnail(frame, cfg)
+		thumb, err := encodeWebPThumbnail(frame, cfg, len(data))
 		if err != nil {
 			return TransformResult{}, err
 		}
@@ -126,7 +126,7 @@ func ApplyTransform(data []byte, ext string, cfg TransformConfig) (TransformResu
 	}
 
 	if cfg.ThumbEnabled {
-		thumb, err := encodeWebPThumbnail(src, cfg)
+		thumb, err := encodeWebPThumbnail(src, cfg, len(data))
 		if err != nil {
 			return TransformResult{}, err
 		}
@@ -135,13 +135,55 @@ func ApplyTransform(data []byte, ext string, cfg TransformConfig) (TransformResu
 	return out, nil
 }
 
-func encodeWebPThumbnail(src image.Image, cfg TransformConfig) ([]byte, error) {
+// encodeWebPThumbnail 生成 WebP 缩略图。nativewebp 为无损 VP8L 编码，
+// 对 16KB 以上原图施加体积上限（不超过原图的 70% 且不超过 96KB），
+// 超限时逐级缩小画布重编码，仍不满足则放弃缩略图，避免缩略图比原图更大。
+func encodeWebPThumbnail(src image.Image, cfg TransformConfig, originalSize int) ([]byte, error) {
 	thumb := resizeThumbnail(src, cfg.ThumbMaxWidth, cfg.ThumbMaxHeight, cfg.ThumbFit)
-	var buf bytes.Buffer
-	if err := nativewebp.Encode(&buf, thumb, &nativewebp.Options{}); err != nil {
-		return nil, fmt.Errorf("生成 WebP 缩略图失败: %w", err)
+	budget := 96 * 1024
+	checkSize := originalSize >= 16*1024
+	if checkSize {
+		budget = min(budget, originalSize*7/10)
 	}
-	return buf.Bytes(), nil
+	var best []byte
+	for i := 0; i < 6; i++ {
+		var buf bytes.Buffer
+		if err := nativewebp.Encode(&buf, thumb, &nativewebp.Options{}); err != nil {
+			return nil, fmt.Errorf("生成 WebP 缩略图失败: %w", err)
+		}
+		data := buf.Bytes()
+		if best == nil || len(data) < len(best) {
+			best = data
+		}
+		if !checkSize || len(data) <= budget {
+			return data, nil
+		}
+		b := thumb.Bounds()
+		w, h := b.Dx(), b.Dy()
+		nw, nh := max(64, w*3/4), max(64, h*3/4)
+		if nw == w && nh == h {
+			break
+		}
+		thumb = scaleImageRGBA(thumb, nw, nh)
+	}
+	if checkSize && len(best) >= originalSize {
+		return nil, nil
+	}
+	return best, nil
+}
+
+func scaleImageRGBA(src *image.RGBA, maxW, maxH int) *image.RGBA {
+	b := src.Bounds()
+	sw, sh := b.Dx(), b.Dy()
+	scale := math.Min(float64(maxW)/float64(sw), float64(maxH)/float64(sh))
+	if scale >= 1 {
+		return src
+	}
+	rw := max(1, int(math.Round(float64(sw)*scale)))
+	rh := max(1, int(math.Round(float64(sh)*scale)))
+	dst := image.NewRGBA(image.Rect(0, 0, rw, rh))
+	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Over, nil)
+	return dst
 }
 
 func decodeImageBytes(data []byte) (image.Image, error) {

@@ -39,7 +39,7 @@ func OpenStore(dbPath string) (*gorm.DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("打开 SQLite 失败 (%s): %w", dbPath, err)
 	}
-	if err := db.AutoMigrate(&User{}, &Account{}, &Repository{}, &Asset{}, &Activity{}, &Setting{}, &EmailCode{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &Account{}, &Repository{}, &Asset{}, &Activity{}, &Setting{}, &EmailCode{}, &WebEvent{}); err != nil {
 		return nil, fmt.Errorf("初始化数据库表失败: %w", err)
 	}
 	admin, err := EnsureAdminUser(db)

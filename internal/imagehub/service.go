@@ -198,6 +198,7 @@ type Service struct {
 	branchCache  map[uint]branchCacheEntry // repositoryID -> 远端默认分支（短时缓存，避免每次浏览都调 GitHub）
 	concurrency  int                       // 转换任务最大并发数
 	transformSem chan struct{}             // 限制同时执行的格式转换/缩略图生成任务数
+	analytics    *analyticsTracker         // 匿名访问统计（异步批量写入）
 }
 
 func NewService(cfg Config) (*Service, error) {
@@ -220,6 +221,7 @@ func NewServiceWithDB(cfg Config, db *gorm.DB) *Service {
 	}
 	s.concurrency = s.ConvertConcurrency()
 	s.transformSem = make(chan struct{}, s.concurrency)
+	s.analytics = newAnalyticsTracker(db)
 	return s
 }
 
@@ -324,6 +326,16 @@ func (s *Service) SetConvertConcurrency(n int) error {
 	return nil
 }
 
+// ClientTransform 返回是否开启 Web 端浏览器格式处理（默认关闭；仅影响 Web，不影响 MCP）。
+func (s *Service) ClientTransform() bool {
+	return strings.EqualFold(strings.TrimSpace(getSetting(s.db, SettingClientTransform)), "true")
+}
+
+// SetClientTransform 持久化 Web 端浏览器格式处理开关。
+func (s *Service) SetClientTransform(enabled bool) error {
+	return setSetting(s.db, SettingClientTransform, strconv.FormatBool(enabled))
+}
+
 // MaxBytes 返回当前生效的单文件上限：后台设置优先，未设置时回退到启动配置 IMG_HUB_MAX_BYTES。
 func (s *Service) MaxBytes() int64 {
 	v := strings.TrimSpace(getSetting(s.db, SettingMaxBytes))
@@ -420,6 +432,7 @@ func (s *Service) SetProxyEnabled(_ context.Context, enabled bool) error {
 
 // Close 关闭 SQLite 连接（Windows 上必须关闭，否则数据库文件被占用）。
 func (s *Service) Close() error {
+	s.analytics.Close()
 	if s.db == nil {
 		return nil
 	}
@@ -1085,8 +1098,24 @@ func (s *Service) FreshCDNURLs(ctx context.Context, repositoryID uint, files []F
 	return out
 }
 
+type ClientTransformUpload struct {
+	ThumbData []byte // 浏览器生成的 WebP 缩略图，可为空
+}
+
 // UploadImage 校验并上传一个文件，写入本地资产索引与用户上传/转换记录，返回 jsDelivr 链接。
+// MCP 与 Web 默认均走服务端格式转换与缩略图生成。
 func (s *Service) UploadImage(ctx context.Context, args UploadImageArgs) (UploadResult, error) {
+	return s.uploadImage(ctx, args, nil)
+}
+
+// UploadImageWithClientTransform 用于开启「前端格式处理」后的 Web 上传：
+// 主文件已由浏览器按账号配置转换，client 携带可选的 WebP 缩略图。
+// 服务端跳过图片解码/缩放/编码，仅做校验、内容寻址与仓库上传。
+func (s *Service) UploadImageWithClientTransform(ctx context.Context, args UploadImageArgs, client *ClientTransformUpload) (UploadResult, error) {
+	return s.uploadImage(ctx, args, client)
+}
+
+func (s *Service) uploadImage(ctx context.Context, args UploadImageArgs, client *ClientTransformUpload) (UploadResult, error) {
 	uid := UserIDFromContext(ctx)
 	rec := Activity{Kind: "upload", Filename: args.Filename, Path: args.Path, Status: "failed"}
 	t, err := s.resolveTarget(ctx, targetSelector{
@@ -1110,9 +1139,18 @@ func (s *Service) UploadImage(ctx context.Context, args UploadImageArgs) (Upload
 	rec.MimeType = img.Mime
 	rec.SourceFormat = strings.ToUpper(strings.TrimPrefix(img.Ext, "."))
 	tcfg := s.TransformConfigForContext(ctx)
-	transformed, err := s.runTransform(ctx, func() (TransformResult, error) {
-		return ApplyTransform(img.Data, img.Ext, tcfg)
-	})
+	var transformed TransformResult
+	if client != nil {
+		// 前端已按 tcfg 完成转换与缩略图，后台不再解码/编码，也不再调用 ffmpeg
+		transformed = TransformResult{
+			Data: img.Data, Ext: img.Ext, Mime: img.Mime,
+			ThumbData: client.ThumbData,
+		}
+	} else {
+		transformed, err = s.runTransform(ctx, func() (TransformResult, error) {
+			return ApplyTransform(img.Data, img.Ext, tcfg)
+		})
+	}
 	if err != nil {
 		rec.Detail = err.Error()
 		s.recordActivity(uid, rec)

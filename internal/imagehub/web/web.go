@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"io"
 	"io/fs"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path"
@@ -22,7 +23,7 @@ import (
 	"img-hub/internal/imagehub"
 )
 
-//go:embed i18n.json templates/*.html static/*
+//go:embed i18n.json templates/*.html static/* docs/*.md docs/legal/*.md
 var assetsFS embed.FS
 
 const (
@@ -56,9 +57,21 @@ func Mount(r *gin.Engine, svc *imagehub.Service, cfg imagehub.Config) {
 	r.HEAD("/favicon.ico", icoHandler)
 
 	h := &handler{svc: svc, cfg: cfg}
+
+	// 搜索引擎收录与社交分享卡片（免登录）
+	r.GET("/robots.txt", h.robotsTxt)
+	r.GET("/sitemap.xml", h.sitemapXML)
+	r.GET("/og.png", h.ogImage)
+	// 匿名访问统计与首访来源归因（不阻塞、不记录个人信息）
+	r.Use(h.analyticsMiddleware())
 	// 所有 Web 入口统一在 /app 下；其中登录、登出与语言切换公开，其余受保护
 	r.Use(h.authMiddleware())
+	r.POST("/app/event", h.trackClientEvent)
 	r.GET("/", h.homePage)
+	r.GET("/about", h.legalPage("about"))
+	r.GET("/terms", h.legalPage("terms"))
+	r.GET("/privacy", h.legalPage("privacy"))
+	r.GET("/disclaimer", h.legalPage("disclaimer"))
 	r.GET("/app/login", h.loginPage)
 	r.POST("/app/login", h.loginSubmit)
 	r.GET("/app/register", h.registerPage)
@@ -92,9 +105,13 @@ func Mount(r *gin.Engine, svc *imagehub.Service, cfg imagehub.Config) {
 	r.POST("/app/settings/view", h.setViewMode)
 	r.POST("/app/settings/transform", h.setTransform)
 	r.POST("/app/settings/concurrency", h.setConcurrency)
+	r.POST("/app/settings/client-transform", h.setClientTransform)
 	r.POST("/app/settings/max-bytes", h.setMaxBytes)
 	r.POST("/app/settings/mail", h.setMail)
 	r.POST("/app/settings/mail/test", h.testMail)
+
+	// 管理员分析看板（仅账号模式开启时可用）
+	r.GET("/app/analytics", h.analyticsPage)
 
 	// 管理员系统账号管理（仅账号模式开启时可用）
 	r.GET("/app/users", h.usersPage)
@@ -142,6 +159,8 @@ func parseTemplates() *template.Template {
 		"eqStr":    func(a, b string) bool { return a == b },
 		"add":      func(a, b int) int { return a + b },
 		"sub":      func(a, b int) int { return a - b },
+		"mul":      func(a, b int64) int64 { return a * b },
+		"div":      func(a, b int64) int64 { if b == 0 { return 0 }; return a / b },
 		"jsStr":    strconv.Quote,
 		"lower":    strings.ToLower,
 		"dict": func(values ...interface{}) (map[string]interface{}, error) {
@@ -208,7 +227,7 @@ func (h *handler) authMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		p := c.Request.URL.Path
 		if p == "/app/login" || p == "/app/register" || p == "/app/email/code" ||
-			p == "/app/email/login" || p == "/app/logout" || p == "/app/lang" {
+			p == "/app/email/login" || p == "/app/logout" || p == "/app/lang" || p == "/app/event" {
 			c.Next()
 			return
 		}
@@ -259,6 +278,43 @@ func (h *handler) currentUserFromContext(c *gin.Context) (imagehub.User, bool) {
 		return user, b
 	}
 	return imagehub.User{}, false
+}
+
+// activeNav 返回统一顶栏当前高亮的导航项。
+func activeNav(path string) string {
+	switch {
+	case strings.HasPrefix(path, "/app/history"):
+		return "history"
+	case strings.HasPrefix(path, "/app/users"):
+		return "users"
+	case strings.HasPrefix(path, "/app/analytics"):
+		return "analytics"
+	default:
+		return "upload"
+	}
+}
+
+// fillTopbarData 为 gin.H 页面补齐统一顶栏上下文，避免各页手写顶栏产生差异。
+func (h *handler) fillTopbarData(c *gin.Context, d gin.H) {
+	u, loggedIn := h.currentUserFromContext(c)
+	if _, ok := d["AccountMode"]; !ok {
+		d["AccountMode"] = h.svc.AccountMode()
+	}
+	if _, ok := d["CurrentUser"]; !ok {
+		d["CurrentUser"] = imagehub.UserViewOf(u)
+	}
+	if _, ok := d["LoggedIn"]; !ok {
+		d["LoggedIn"] = loggedIn
+	}
+	if _, ok := d["MCPURL"]; !ok {
+		d["MCPURL"] = h.cfg.MCPServiceURL()
+	}
+	if _, ok := d["MCPToken"]; !ok {
+		d["MCPToken"] = u.MCPToken
+	}
+	if _, ok := d["ActiveNav"]; !ok {
+		d["ActiveNav"] = activeNav(c.Request.URL.Path)
+	}
 }
 
 func (h *handler) homePage(c *gin.Context) {
@@ -335,6 +391,7 @@ func (h *handler) loginSubmit(c *gin.Context) {
 				h.setSession(c, admin.ID)
 				c.SetSameSite(http.SameSiteLaxMode)
 				c.SetCookie(authCookieName, token, 86400*7, "/", "", false, true)
+				h.trackEvent(c, "login_success")
 				c.Redirect(http.StatusFound, "/app/upload")
 				return
 			}
@@ -353,6 +410,7 @@ func (h *handler) loginSubmit(c *gin.Context) {
 		return
 	}
 	h.setSession(c, u.ID)
+	h.trackEvent(c, "login_success")
 	c.Redirect(http.StatusFound, "/app/upload")
 }
 
@@ -403,6 +461,7 @@ func (h *handler) sendEmailCode(c *gin.Context) {
 		respond(tr(err.Error()), "")
 		return
 	}
+	h.trackEvent(c, "email_code_sent")
 	respond("", tr("验证码已发送，请查收邮件"))
 }
 
@@ -425,6 +484,11 @@ func (h *handler) emailLoginSubmit(c *gin.Context) {
 		authRedirect(c, "/app/login", "email", tr(err.Error()), "")
 		return
 	}
+	if u.MustSetPassword {
+		h.trackEvent(c, "register_success")
+	} else {
+		h.trackEvent(c, "login_success")
+	}
 	h.afterEmailAuth(c, u)
 }
 
@@ -437,6 +501,7 @@ func (h *handler) registerSubmit(c *gin.Context) {
 		authRedirect(c, "/app/register", "", tr(err.Error()), "")
 		return
 	}
+	h.trackEvent(c, "register_success")
 	h.afterEmailAuth(c, u)
 }
 
@@ -672,6 +737,7 @@ type indexData struct {
 	ProxyLabel         string
 	Transform          imagehub.TransformConfig
 	ConvertConcurrency int
+	ClientTransform    bool
 	MaxBytesMBValue    int64
 	Mail               imagehub.MailConfig
 	Accounts           []imagehub.AccountView
@@ -694,6 +760,7 @@ type indexData struct {
 	Tr                 translator
 	I18NJSON           template.JS
 	CurrentPath        string
+	ActiveNav          string
 }
 
 type crumb struct {
@@ -736,6 +803,7 @@ func (h *handler) index(c *gin.Context) {
 		ProxyLabel:         h.proxyLabel(c, ctx.Proxy),
 		Transform:          h.svc.TransformConfigForContext(c.Request.Context()),
 		ConvertConcurrency: h.svc.ConvertConcurrency(),
+		ClientTransform:    h.svc.ClientTransform(),
 		MaxBytesMB:         humanSize(h.svc.MaxBytes()),
 		MaxBytesMBValue:    (h.svc.MaxBytes() + (1 << 20) - 1) >> 20,
 		Mail:               h.svc.MailConfig(),
@@ -1073,6 +1141,27 @@ func (h *handler) setProxyEnabled(c *gin.Context) {
 		`<div class="alert alert-success">%s</div>`+
 			`<span id="proxy-status-tag" class="tag" hx-swap-oob="innerHTML">%s</span>`,
 		template.HTMLEscapeString(tr("已%s代理，新请求立即生效", tr(map[bool]string{true: "启用", false: "停用"}[on]))), template.HTMLEscapeString(label))
+}
+
+// setClientTransform 保存「开启前端格式处理」开关（仅管理员）。
+func (h *handler) setClientTransform(c *gin.Context) {
+	tr := h.tr(c)
+	if !h.requireAdmin(c) {
+		return
+	}
+	on := formBool(c, "enabled")
+	if err := h.svc.SetClientTransform(on); err != nil {
+		c.Header("Content-Type", "text/html; charset=utf-8")
+		c.String(http.StatusOK, dismissibleAlertHTML(err.Error(), tr))
+		return
+	}
+	c.Header("HX-Trigger", `{"client-transform-changed":""}`)
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	c.String(http.StatusOK,
+		`<div class="alert alert-success">%s</div>`+
+			`<span id="client-transform-status-tag" class="tag" hx-swap-oob="innerHTML">%s</span>`,
+		template.HTMLEscapeString(tr("已%s前端格式处理，Web 上传由浏览器完成转换与缩略图", tr(map[bool]string{true: "开启", false: "关闭"}[on]))),
+		template.HTMLEscapeString(tr(map[bool]string{true: "已开启", false: "未开启"}[on])))
 }
 
 // ---------- 账号模式与预览模式 ----------
@@ -1446,8 +1535,9 @@ func (h *handler) upload(c *gin.Context) {
 		return
 	}
 
+	clientMode := h.svc.ClientTransform() && formBool(c, "client_transform")
 	entries := make([]uploadEntry, 0, len(headers))
-	for _, header := range headers {
+	for i, header := range headers {
 		f, err := header.Open()
 		if err != nil {
 			entries = append(entries, uploadEntry{Name: header.Filename, Error: err.Error()})
@@ -1469,22 +1559,67 @@ func (h *handler) upload(c *gin.Context) {
 			})
 			continue
 		}
-		res, err := h.svc.UploadImage(c.Request.Context(), imagehub.UploadImageArgs{
+		args := imagehub.UploadImageArgs{
 			ImageBase64:  base64.StdEncoding.EncodeToString(data),
 			Filename:     header.Filename,
 			Path:         ctx.Path,
 			RepositoryID: ctx.RepositoryID,
 			Branch:       ctx.Ref,
 			Proxy:        ctx.Proxy,
-		})
+		}
+		var client *imagehub.ClientTransformUpload
+		if clientMode {
+			client = &imagehub.ClientTransformUpload{}
+			if thumb, ok := readClientThumb(form, i, h.svc.MaxBytes()); ok {
+				client.ThumbData = thumb
+			}
+		}
+		var res imagehub.UploadResult
+		if client != nil {
+			res, err = h.svc.UploadImageWithClientTransform(c.Request.Context(), args, client)
+		} else {
+			res, err = h.svc.UploadImage(c.Request.Context(), args)
+		}
 		if err != nil {
 			entries = append(entries, uploadEntry{Name: header.Filename, Error: err.Error()})
 			continue
 		}
 		entries = append(entries, uploadEntry{Name: header.Filename, Result: res})
+		h.trackEvent(c, "upload_success")
+		if res.ThumbnailURL != "" || uploadConverted(header.Filename, res.Path) {
+			h.trackEvent(c, "convert_success")
+		}
 	}
 
 	h.render(c, http.StatusOK, "frag_upload.html", h.uploadView(c, ctx, entries, nil, tr))
+}
+
+// readClientThumb 读取浏览器生成的 WebP 缩略图，仅接受合法的 RIFF/WEBP 字节且不超过单文件上限。
+func readClientThumb(form *multipart.Form, index int, maxBytes int64) ([]byte, bool) {
+	headers := form.File["client_thumb_"+strconv.Itoa(index)]
+	if len(headers) == 0 {
+		return nil, false
+	}
+	f, err := headers[0].Open()
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil || int64(len(data)) > maxBytes || len(data) < 12 {
+		return nil, false
+	}
+	if string(data[:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return nil, false
+	}
+	return data, true
+}
+
+// uploadConverted 判断上传结果是否发生了格式转换（原始扩展名与目标扩展名不一致）。
+func uploadConverted(filename, resultPath string) bool {
+	a := strings.ToLower(path.Ext(filename))
+	b := strings.ToLower(path.Ext(resultPath))
+	return a != "" && b != "" && a != b
 }
 
 func (h *handler) uploadView(c *gin.Context, ctx webCtx, entries []uploadEntry, fatal error, tr translator) gin.H {

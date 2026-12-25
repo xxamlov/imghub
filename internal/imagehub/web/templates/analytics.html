@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}" data-theme="{{.Theme}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{call $.Tr "红茶图床工具箱"}} · {{call $.Tr "站点分析"}}</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <script>window.__IMG_HUB_I18N__ = {{.I18NJSON}};</script>
+  <script src="/static/htmx.min.js"></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div id="route-progress" class="route-progress" aria-hidden="true"><div class="route-progress-bar"></div></div>
+  {{template "frag_topbar.html" .}}
+
+  <main class="subpage-main">
+    <div class="page-head">
+      <div class="page-head-title">
+        <h1>{{call $.Tr "站点分析"}}</h1>
+        <p class="page-sub">{{call $.Tr "匿名统计 · 最近 %d 天" .Days}}</p>
+      </div>
+      <div class="page-head-controls analytics-range" role="group" aria-label="{{call $.Tr "时间范围"}}">
+        {{range .Ranges}}
+        <a class="btn btn-sm {{if eq .Days $.Days}}btn-primary{{else}}btn-ghost{{end}}" href="/app/analytics?days={{.Days}}">{{call $.Tr .Label}}</a>
+        {{end}}
+      </div>
+    </div>
+
+    {{if .AnalyticsError}}<div class="alert alert-error">{{.AnalyticsError}}</div>{{end}}
+
+    <section class="analytics-kpis">
+      <article class="kpi-card">
+        <span>{{call $.Tr "页面浏览"}}</span>
+        <strong>{{.Analytics.PageViews}}</strong>
+      </article>
+      <article class="kpi-card">
+        <span>{{call $.Tr "独立访客"}}</span>
+        <strong>{{.Analytics.Visitors}}</strong>
+      </article>
+      <article class="kpi-card">
+        <span>{{call $.Tr "新访客"}}</span>
+        <strong>{{.Analytics.NewVisitors}}</strong>
+      </article>
+      <article class="kpi-card">
+        <span>{{call $.Tr "首次上传转化"}}</span>
+        <strong>{{if .Analytics.Funnel}}{{with index .Analytics.Funnel (sub (len .Analytics.Funnel) 1)}}{{.RatePct}}%{{end}}{{else}}0%{{end}}</strong>
+      </article>
+    </section>
+
+    <section class="analytics-card">
+      <div class="analytics-card-head">
+        <h2>{{call $.Tr "每日趋势"}}</h2>
+        <span>{{call $.Tr "PV / UV"}}</span>
+      </div>
+      {{if .Analytics.Daily}}
+      <div class="analytics-chart">
+        {{range .Analytics.Daily}}
+        <div class="analytics-bar-col" title="{{.Day}} · PV {{.PV}} / UV {{.UV}}">
+          <div class="analytics-bar" style="height:{{if gt $.Analytics.MaxDaily 0}}{{div (mul .PV 100) $.Analytics.MaxDaily}}{{else}}0{{end}}%"></div>
+          <span class="analytics-bar-label">{{.Day}}</span>
+        </div>
+        {{end}}
+      </div>
+      {{else}}
+      <div class="analytics-empty">{{call $.Tr "暂无数据"}}</div>
+      {{end}}
+    </section>
+
+    <section class="analytics-grid">
+      <article class="analytics-card">
+        <div class="analytics-card-head">
+          <h2>{{call $.Tr "流量来源"}}</h2>
+          <span>{{call $.Tr "UTM / Referrer"}}</span>
+        </div>
+        {{template "frag_analytics_rows.html" (dict "Rows" .Analytics.Sources "Tr" $.Tr)}}
+      </article>
+      <article class="analytics-card">
+        <div class="analytics-card-head">
+          <h2>{{call $.Tr "热门页面"}}</h2>
+          <span>{{call $.Tr "PV / UV"}}</span>
+        </div>
+        {{template "frag_analytics_rows.html" (dict "Rows" .Analytics.Pages "Tr" $.Tr)}}
+      </article>
+      <article class="analytics-card">
+        <div class="analytics-card-head">
+          <h2>{{call $.Tr "语言分布"}}</h2>
+          <span>{{call $.Tr "PV / UV"}}</span>
+        </div>
+        {{template "frag_analytics_rows.html" (dict "Rows" .Analytics.Langs "Tr" $.Tr)}}
+      </article>
+      <article class="analytics-card">
+        <div class="analytics-card-head">
+          <h2>{{call $.Tr "转化漏斗"}}</h2>
+          <span>{{call $.Tr "独立访客 / 占首步比例"}}</span>
+        </div>
+        {{if .Analytics.Funnel}}
+        <div class="analytics-funnel">
+          {{range .Analytics.Funnel}}
+          <div class="analytics-funnel-row">
+            <div class="analytics-funnel-meta">
+              <span>{{call $.Tr .Name}}</span>
+              <span class="mono">{{.Visitors}} · {{.RatePct}}%</span>
+            </div>
+            <div class="analytics-track"><div class="analytics-fill" style="width:{{.RatePct}}%"></div></div>
+          </div>
+          {{end}}
+        </div>
+        {{else}}
+        <div class="analytics-empty">{{call $.Tr "暂无数据"}}</div>
+        {{end}}
+      </article>
+    </section>
+
+    <p class="analytics-note">{{call $.Tr "仅记录匿名访客标识、来源与事件名；不采集 IP、邮箱、文件名或访问令牌。"}}</p>
+  </main>
+  {{template "frag_mcp_doc.html" .}}
+</body>
+</html>

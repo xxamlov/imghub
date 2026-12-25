@@ -228,6 +228,15 @@ func TestWebMCPDocEntryInTopbar(t *testing.T) {
 	if !strings.Contains(body, mcpSvg) || !strings.Contains(body, `<circle cx="12" cy="12" r="2.1" fill="currentColor"`) {
 		t.Fatal("MCP 图标应使用自绘的醒目双环协议枢纽 SVG")
 	}
+	if !strings.Contains(body, `class="btn btn-sm mcp-doc-btn"`) || !strings.Contains(body, `<span>MCP</span>`) {
+		t.Fatal("MCP 文档入口应同时展示图标与 MCP 文字")
+	}
+	for _, page := range []string{"/", "/app/history"} {
+		html := doWithCookie(r, http.MethodGet, page, "", "", cookie).Body.String()
+		if !strings.Contains(html, `class="btn btn-sm mcp-doc-btn"`) || !strings.Contains(html, `<span>MCP</span>`) {
+			t.Fatalf("%s 顶栏 MCP 按钮缺少 MCP 文字", page)
+		}
+	}
 	css, err := os.ReadFile("static/app.css")
 	if err != nil {
 		t.Fatal(err)

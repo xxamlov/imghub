@@ -4,6 +4,8 @@
 
   const $ = (id) => document.getElementById(id);
   const ctxField = (name) => $('ctx-' + name);
+  const uploadPageSize = 20;
+  let uploadPage = 1;
 
   // 多语言文案：中文为键，英文由服务端注入词典
   const I18N = window.__IMG_HUB_I18N__ || { lang: 'zh', en: {} };
@@ -12,6 +14,25 @@
     let i = 0;
     return s.replace(/%[sd]/g, () => (i < args.length ? String(args[i++]) : ''));
   }
+
+  // 匿名交互埋点：仅上报预定义事件名，不携带邮箱、文件名或令牌
+  function track(name) {
+    if (!name) return;
+    try {
+      const body = new URLSearchParams({ name });
+      fetch('/app/event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+        keepalive: true,
+        credentials: 'same-origin'
+      }).catch(() => {});
+    } catch (e) {}
+  }
+  document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-track]');
+    if (el) track(el.dataset.track);
+  });
 
   // 主题：服务端按 cookie 首帧直出（避免闪屏），切换同步写 cookie；兼容旧 localStorage 一次迁移
   const themeCookie = 'img_hub_theme';
@@ -205,6 +226,8 @@
       const el = ctxField(k);
       if (el) el.value = v == null ? '' : String(v);
     }
+    // 上传结果绑定具体仓库/分支/目录，切换上下文后立即清空，避免残留上一次的上传卡片
+    if (scopeChanged) clearUploadResults();
     syncTargetLabel();
     if (!restoring) syncUrl();
     // 目录/分支/视图/翻页不改变左侧导航，只有 owner/repo 变化时才刷新它
@@ -219,6 +242,20 @@
     if (label) label.textContent = (owner && repo) ? `${owner}/${repo}${path ? '/' + path : ''}` : t('未选择仓库');
     const btn = $('upload-btn');
     if (btn) btn.disabled = !(owner && repo) || !($('file-input')?.files?.length);
+  }
+
+  // 上传结果的上下文范围；与当前范围不一致时不得展示
+  function currentUploadScope() {
+    return ['owner', 'repo', 'ref', 'path'].map((k) => ctxField(k)?.value || '').join('|');
+  }
+  let uploadRequestScope = '';
+  function clearUploadResults() {
+    const root = $('upload-results');
+    if (root) root.innerHTML = '';
+    uploadPage = 1;
+    document.body.classList.remove('results-hidden');
+    const restore = $('results-restore');
+    if (restore) restore.hidden = true;
   }
 
   function refreshAll() {
@@ -530,15 +567,17 @@
     const src = $(btn.dataset.copyTarget);
     if (!src) return;
     const text = src.value ?? src.textContent ?? '';
+    const isMcpCopy = !!btn.closest('#mcp-doc-modal') || /mcp-(endpoint|config-example|token)/.test(btn.dataset.copyTarget || '');
     if (navigator.clipboard?.writeText) {
       navigator.clipboard.writeText(text).then(
-        () => toast(t('已复制到剪贴板'), 'success'),
+        () => { toast(t('已复制到剪贴板'), 'success'); if (isMcpCopy) track('mcp_copy'); },
         () => toast(t('复制失败，请手动选中'), 'error')
       );
     } else {
       src.select?.();
       document.execCommand('copy');
       toast(t('已复制到剪贴板'), 'success');
+      if (isMcpCopy) track('mcp_copy');
     }
   });
 
@@ -719,6 +758,7 @@
           if (label) label.textContent = ctxField('path')?.value || t('(根目录)');
         }
         if (modal.id === 'mcp-doc-modal') {
+          track('mcp_doc_open');
           const ep = $('mcp-endpoint');
           const url = ep?.value || (location.origin + '/mcp');
           const example = $('mcp-config-example');
@@ -807,8 +847,6 @@
   });
 
   // 上传结果分页：固定高度容器内滚动，每页 20 条
-  const uploadPageSize = 20;
-  let uploadPage = 1;
   function renderUploadResultsPager(root) {
     if (!root) return;
     const cards = Array.from(root.querySelectorAll('.result-card'));
@@ -858,12 +896,284 @@
   });
   document.addEventListener('htmx:beforeRequest', (e) => {
     const path = e.detail.requestConfig?.path || '';
-    if (path === '/app/upload') showResults();
+    if (path === '/app/upload') {
+      showResults();
+      uploadRequestScope = currentUploadScope();
+    }
   });
+  // 上传请求在途时若切换了仓库/分支/目录，旧响应返回后不得回填到新上下文
+  document.addEventListener('htmx:afterSwap', () => {
+    if (!uploadRequestScope) return;
+    const scope = uploadRequestScope;
+    uploadRequestScope = '';
+    if (scope !== currentUploadScope()) clearUploadResults();
+  });
+
+  // ---------- 前端格式处理（可选，后台「开启前端格式处理」后启用） ----------
+  // 常规 WebP/JPG 与缩略图使用浏览器原生 Canvas；仅 HEIC 等特殊编码按需从免费 CDN 加载解码库。
+  const CDN_LIBRARIES = {
+    heic: [
+      'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js',
+      'https://unpkg.com/heic2any@0.0.4/dist/heic2any.min.js'
+    ]
+  };
+  const loadedCDN = {};
+
+  function loadCDNLibrary(key) {
+    if (loadedCDN[key]) return loadedCDN[key];
+    const urls = CDN_LIBRARIES[key] || [];
+    const tryNext = (i) => {
+      if (i >= urls.length) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        const s = document.createElement('script');
+        s.src = urls[i];
+        s.async = true;
+        s.onload = () => resolve(true);
+        s.onerror = () => { s.remove(); resolve(tryNext(i + 1)); };
+        document.head.appendChild(s);
+      });
+    };
+    loadedCDN[key] = tryNext(0);
+    return loadedCDN[key];
+  }
+
+  const isImageFile = (file) => file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif|heic|heif)$/i.test(file.name);
+  const isVideoFile = (file) => file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v|ogv)$/i.test(file.name);
+  const replaceExt = (name, ext) => name.replace(/\.[^.]+$/, '') + '.' + ext;
+
+  function canvasToBlob(canvas, mime, quality) {
+    return new Promise((resolve) => {
+      try {
+        canvas.toBlob((b) => resolve(b && b.type === mime && b.size > 0 ? b : null), mime, quality);
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  async function decodeBrowserImage(file) {
+    if (typeof createImageBitmap === 'function') {
+      try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) {}
+    }
+    if (/\.(heic|heif)$/i.test(file.name) || /heic|heif/i.test(file.type)) {
+      const ok = await loadCDNLibrary('heic');
+      if (ok && typeof window.heic2any === 'function') {
+        try {
+          const out = await window.heic2any({ blob: file, toType: 'image/png' });
+          const blob = Array.isArray(out) ? out[0] : out;
+          if (blob && typeof createImageBitmap === 'function') {
+            return await createImageBitmap(blob, { imageOrientation: 'from-image' });
+          }
+        } catch (e) {}
+      }
+    }
+    return null;
+  }
+
+  async function videoFirstFrameCanvas(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      v.src = url;
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('timeout')), 8000);
+        v.onloadeddata = () => { clearTimeout(timer); resolve(); };
+        v.onerror = () => { clearTimeout(timer); reject(new Error('decode')); };
+      });
+      await new Promise((resolve) => {
+        if (v.readyState >= 2) return resolve();
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        v.onseeked = finish;
+        setTimeout(finish, 1200);
+        try { v.currentTime = Math.min(0.1, (v.duration || 1) / 2); } catch (e) { finish(); }
+      });
+      if (!v.videoWidth || !v.videoHeight) return null;
+      const canvas = document.createElement('canvas');
+      canvas.width = v.videoWidth;
+      canvas.height = v.videoHeight;
+      canvas.getContext('2d').drawImage(v, 0, 0);
+      return canvas;
+    } catch (e) { return null; }
+    finally { URL.revokeObjectURL(url); }
+  }
+
+  // 与服务端 resizeThumbnail 保持同一语义：contain 不放大不裁剪，cover 居中裁剪，fill 拉伸
+  function resizeThumbnailCanvas(src, cfg) {
+    const sw = src.width, sh = src.height;
+    const maxW = cfg.thumbWidth, maxH = cfg.thumbHeight;
+    if (sw <= 0 || sh <= 0) return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = maxW; canvas.height = maxH;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (cfg.thumbFit === 'fill') {
+      ctx.drawImage(src, 0, 0, maxW, maxH);
+      return canvas;
+    }
+    if (cfg.thumbFit === 'cover') {
+      // 先按目标比例居中裁剪再缩放，避免极端宽高比生成超出上限的超大画布
+      const targetAspect = maxW / maxH;
+      const srcAspect = sw / sh;
+      let sx = 0, sy = 0, cropW = sw, cropH = sh;
+      if (srcAspect > targetAspect) {
+        cropW = Math.max(1, Math.round(sh * targetAspect));
+        sx = Math.round((sw - cropW) / 2);
+      } else {
+        cropH = Math.max(1, Math.round(sw / targetAspect));
+        sy = Math.round((sh - cropH) / 2);
+      }
+      ctx.drawImage(src, sx, sy, cropW, cropH, 0, 0, maxW, maxH);
+      return canvas;
+    }
+    let scale = Math.min(maxW / sw, maxH / sh);
+    if (scale > 1) scale = 1;
+    const rw = Math.max(1, Math.round(sw * scale));
+    const rh = Math.max(1, Math.round(sh * scale));
+    canvas.width = rw; canvas.height = rh;
+    canvas.getContext('2d').drawImage(src, 0, 0, rw, rh);
+    return canvas;
+  }
+
+  // 缩略图体积必须小于原图：按质量阶梯编码并逐步缩小画布，避免浏览器 WebP 编码后反而比原图大
+  async function encodeThumbnailWebP(canvas, originalSize) {
+    const budget = Math.max(512, Math.min(96 * 1024, Math.floor(originalSize * 0.7)));
+    const qualities = [0.78, 0.68, 0.56, 0.45, 0.35];
+    let current = canvas;
+    let best = null;
+    for (let i = 0; i < qualities.length; i++) {
+      const blob = await canvasToBlob(current, 'image/webp', qualities[i]);
+      if (blob && (!best || blob.size < best.size)) best = blob;
+      if (blob && blob.size <= budget) return blob;
+      const nw = Math.max(48, Math.round(current.width * 0.78));
+      const nh = Math.max(48, Math.round(current.height * 0.78));
+      if (nw === current.width && nh === current.height) break;
+      const smaller = document.createElement('canvas');
+      smaller.width = nw; smaller.height = nh;
+      const sctx = smaller.getContext('2d');
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = 'high';
+      sctx.drawImage(current, 0, 0, nw, nh);
+      current = smaller;
+    }
+    return best;
+  }
+
+  async function processFileInBrowser(file, cfg) {
+    const image = isImageFile(file);
+    const video = isVideoFile(file);
+    const needsConvert = Boolean(cfg.convertFormat) && image;
+    const needsThumb = cfg.thumbEnabled && (image || video);
+    if (!needsConvert && !needsThumb) return { file, thumb: null, ok: true };
+
+    let canvas = null;
+    if (image) {
+      const bitmap = await decodeBrowserImage(file);
+      if (!bitmap) return { file, thumb: null, ok: false };
+      canvas = document.createElement('canvas');
+      canvas.width = bitmap.width; canvas.height = bitmap.height;
+      canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      bitmap.close?.();
+    } else if (video) {
+      canvas = await videoFirstFrameCanvas(file);
+      if (!canvas) return { file, thumb: null, ok: false };
+    }
+
+    let mainFile = file;
+    if (needsConvert && canvas) {
+      const mime = cfg.convertFormat === 'jpg' ? 'image/jpeg' : 'image/webp';
+      let outCanvas = canvas;
+      if (cfg.convertFormat === 'jpg') {
+        const flat = document.createElement('canvas');
+        flat.width = canvas.width; flat.height = canvas.height;
+        const fctx = flat.getContext('2d');
+        fctx.fillStyle = '#ffffff';
+        fctx.fillRect(0, 0, flat.width, flat.height);
+        fctx.drawImage(canvas, 0, 0);
+        outCanvas = flat;
+      }
+      const blob = await canvasToBlob(outCanvas, mime, 0.86);
+      if (!blob) return { file, thumb: null, ok: false };
+      mainFile = new File([blob], replaceExt(file.name, cfg.convertFormat), { type: mime, lastModified: file.lastModified });
+    }
+
+    let thumbFile = null;
+    if (needsThumb && canvas) {
+      const thumbCanvas = resizeThumbnailCanvas(canvas, cfg);
+      const blob = thumbCanvas && await encodeThumbnailWebP(thumbCanvas, file.size);
+      if (thumbCanvas && !blob) return { file, thumb: null, ok: false };
+      // 原图已经足够小时不生成更大的缩略图
+      if (blob && blob.size < file.size) thumbFile = new File([blob], 'thumb.webp', { type: 'image/webp' });
+    }
+    return { file: mainFile, thumb: thumbFile, ok: true };
+  }
+
+  // 在 htmx 提交前接管表单：浏览器处理成功则替换文件列表并附上缩略图，失败则整批回退服务端
+  // 使用 document 捕获阶段，避免依赖 htmx 与 app.js 的监听绑定顺序
+  const fileInput = $('file-input');
+  const uploadForm = $('upload-form');
+  if (uploadForm && fileInput && typeof DataTransfer === 'function') {
+    document.addEventListener('submit', async (e) => {
+      const form = e.target;
+      if (form?.id !== 'upload-form') return;
+      if (form.dataset.clientReady === '1') {
+        delete form.dataset.clientReady;
+        return;
+      }
+      const zone = $('config-zone');
+      if (!zone || zone.dataset.cfgClientTransform !== 'true') return;
+      const cfg = {
+        convertFormat: zone.dataset.cfgConvertFormat || '',
+        thumbEnabled: zone.dataset.cfgThumbEnabled === 'true',
+        thumbWidth: parseInt(zone.dataset.cfgThumbWidth || '640', 10) || 640,
+        thumbHeight: parseInt(zone.dataset.cfgThumbHeight || '640', 10) || 640,
+        thumbFit: zone.dataset.cfgThumbFit || 'contain'
+      };
+      if (!cfg.convertFormat && !cfg.thumbEnabled) return;
+      const files = Array.from(fileInput.files || []);
+      if (!files.length) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const indicator = $('upload-indicator');
+      if (indicator) indicator.classList.add('htmx-request');
+      try {
+        const results = [];
+        for (const f of files) results.push(await processFileInBrowser(f, cfg));
+        if (results.every((r) => r.ok)) {
+          const dt = new DataTransfer();
+          results.forEach((r) => dt.items.add(r.file));
+          fileInput.files = dt.files;
+          form.querySelectorAll('[data-client-thumb], #client-transform-flag').forEach((el) => el.remove());
+          const flag = document.createElement('input');
+          flag.type = 'hidden'; flag.id = 'client-transform-flag';
+          flag.name = 'client_transform'; flag.value = '1';
+          form.appendChild(flag);
+          results.forEach((r, i) => {
+            if (!r.thumb) return;
+            const td = new DataTransfer();
+            td.items.add(r.thumb);
+            const inp = document.createElement('input');
+            inp.type = 'file'; inp.hidden = true;
+            inp.name = 'client_thumb_' + i;
+            inp.dataset.clientThumb = '1';
+            inp.files = td.files;
+            form.appendChild(inp);
+          });
+        }
+      } catch (err) {
+        // 浏览器处理异常时原样提交，由服务端兜底
+      } finally {
+        if (indicator) indicator.classList.remove('htmx-request');
+      }
+      form.dataset.clientReady = '1';
+      form.requestSubmit();
+    }, true);
+  }
 
   // 拖拽上传
   const dropzone = $('dropzone');
-  const fileInput = $('file-input');
   const selected = $('selected-files');
   const uploadBtn = $('upload-btn');
   if (dropzone && fileInput) {
@@ -919,6 +1229,7 @@
     if (elt?.id === 'upload-form' && e.detail.successful) {
       uploadPage = 1;
       if (fileInput) fileInput.value = '';
+      uploadForm.querySelectorAll?.('[data-client-thumb], #client-transform-flag').forEach((el) => el.remove());
       if (selected) { selected.hidden = true; selected.innerHTML = ''; }
       if (uploadBtn) uploadBtn.disabled = true;
     }

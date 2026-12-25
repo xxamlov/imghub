@@ -50,26 +50,37 @@ func TestWebUploadTargetChipInnerCentered(t *testing.T) {
 }
 
 // 顶部工具栏按「导航 | 账户 | 工具」分组，语言按钮与图标按钮等高，头部两块等高齐平。
+// 四个应用页共用 frag_topbar.html，首页保持独立的公开页顶栏。
 func TestWebTopbarGroupedLayout(t *testing.T) {
 	cssB, err := os.ReadFile("static/app.css")
 	if err != nil {
 		t.Fatal(err)
 	}
 	css := string(cssB)
-	for _, page := range []string{"templates/layout.html", "templates/home.html", "templates/history.html"} {
+	for _, page := range []string{"templates/frag_topbar.html", "templates/home.html"} {
 		htmlB, err := os.ReadFile(page)
 		if err != nil {
 			t.Fatal(err)
 		}
 		html := string(htmlB)
 		for _, want := range []string{
-			`class="topbar-group"`, `class="topbar-group topbar-account"`, `class="topbar-group topbar-tools"`,
+			`class="topbar-group`, `class="topbar-group topbar-account"`, `class="topbar-group topbar-tools"`,
 			`class="topbar-divider"`, `id="theme-toggle"`, `data-modal-open="mcp-doc-modal"`,
-			`{{template "frag_mcp_doc.html" .}}`,
 		} {
 			if !strings.Contains(html, want) {
 				t.Fatalf("%s 顶部工具栏缺少分组节点 %q", page, want)
 			}
+		}
+	}
+	for _, page := range []string{
+		"templates/layout.html", "templates/history.html", "templates/users.html", "templates/analytics.html",
+	} {
+		htmlB, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(htmlB), `{{template "frag_topbar.html" .}}`) {
+			t.Fatalf("%s 应复用统一顶栏片段", page)
 		}
 	}
 	for _, want := range []string{
@@ -99,19 +110,38 @@ func TestWebSettingsTabsNoWrap(t *testing.T) {
 	}
 }
 
-// 历史页顶部工具栏需与工作台保持相同入口（MCP 文档 + 管理员设置），避免切换时图标跳动。
-func TestWebHistoryTopbarParity(t *testing.T) {
-	histB, err := os.ReadFile("templates/history.html")
+// 四个应用页共用顶栏与页头结构（标题 + 副信息在左，操作控件在右），避免切换时头部跳动。
+func TestWebAppPagesHeaderParity(t *testing.T) {
+	topB, err := os.ReadFile("templates/frag_topbar.html")
 	if err != nil {
 		t.Fatal(err)
 	}
-	hist := string(histB)
+	top := string(topB)
 	for _, want := range []string{
-		`data-modal-open="mcp-doc-modal"`, `{{template "frag_mcp_doc.html" .}}`,
-		`href="/app/upload#settings"`, `aria-label="{{call $.Tr "设置"}}"`,
+		`data-modal-open="mcp-doc-modal"`, `href="/app/upload#settings"`,
+		`aria-label="{{call $.Tr "设置"}}"`, `class="topbar-group topbar-nav"`,
+		`href="/app/upload"`, `href="/app/history"`, `href="/app/users"`, `href="/app/analytics"`,
 	} {
-		if !strings.Contains(hist, want) {
-			t.Fatalf("历史页顶部工具栏缺少入口 %q", want)
+		if !strings.Contains(top, want) {
+			t.Fatalf("统一顶栏缺少入口 %q", want)
+		}
+	}
+	for _, page := range []string{
+		"templates/layout.html", "templates/history.html", "templates/users.html", "templates/analytics.html",
+	} {
+		b, err := os.ReadFile(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := string(b)
+		for _, want := range []string{
+			`<div class="page-head">`, `<div class="page-head-title">`,
+			`<h1>{{call $.Tr `, `<div class="page-head-controls`,
+			`{{template "frag_mcp_doc.html" .}}`,
+		} {
+			if !strings.Contains(html, want) {
+				t.Fatalf("%s 统一页头缺少 %q", page, want)
+			}
 		}
 	}
 	jsB, err := os.ReadFile("static/app.js")
@@ -120,5 +150,27 @@ func TestWebHistoryTopbarParity(t *testing.T) {
 	}
 	if !strings.Contains(string(jsB), `location.hash === '#settings'`) {
 		t.Fatal("app.js 应支持 #settings 自动打开设置弹窗")
+	}
+}
+
+// 切换仓库/分支/目录后必须清空上一次的上传结果，且上传请求在途时切换仓库也不得回填旧结果。
+func TestWebUploadResultsClearedOnRepoSwitch(t *testing.T) {
+	b, err := os.ReadFile("static/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	for _, want := range []string{
+		"if (scopeChanged) clearUploadResults();",
+		"function clearUploadResults() {",
+		"if (root) root.innerHTML = '';",
+		"document.body.classList.remove('results-hidden');",
+		"function currentUploadScope() {",
+		"uploadRequestScope = currentUploadScope();",
+		"if (scope !== currentUploadScope()) clearUploadResults();",
+	} {
+		if !strings.Contains(js, want) {
+			t.Fatalf("app.js 缺少切换仓库清空上传结果的逻辑 %q", want)
+		}
 	}
 }

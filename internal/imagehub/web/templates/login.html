@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/app.css">
   <script>window.__IMG_HUB_I18N__ = {{.I18NJSON}};</script>
   <script src="/static/app.js" defer></script>
+  {{template "frag_seo.html" .}}
 </head>
 <body class="login-body">
   <div class="login-card">
@@ -67,6 +68,8 @@
       <a href="/app/register">{{call $.Tr "邮箱注册"}}</a>
     </div>
     {{end}}
+    <div class="auth-copyright">{{template "frag_copyright.html" .}}</div>
+    {{template "frag_legal_links.html" .}}
   </div>
 </body>
 </html>

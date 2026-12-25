@@ -1,0 +1,15 @@
+{{if .Rows}}
+<div class="analytics-rows">
+  {{range .Rows}}
+  <div class="analytics-row">
+    <div class="analytics-row-head">
+      <span class="mono truncate" title="{{.Key}}">{{.Key}}</span>
+      <span class="mono dim">{{.PV}} / {{.UV}} · {{.SharePct}}%</span>
+    </div>
+    <div class="analytics-track"><div class="analytics-fill" style="width:{{.SharePct}}%"></div></div>
+  </div>
+  {{end}}
+</div>
+{{else}}
+<div class="analytics-empty">{{call $.Tr "暂无数据"}}</div>
+{{end}}

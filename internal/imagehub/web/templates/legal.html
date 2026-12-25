@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="{{.Lang}}" data-theme="{{.Theme}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{call $.Tr "红茶图床工具箱"}} · {{.LegalTitle}}</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/static/app.css">
+  <script>window.__IMG_HUB_I18N__ = {{.I18NJSON}};</script>
+  <script src="/static/app.js" defer></script>
+  {{template "frag_seo.html" .}}
+</head>
+<body class="legal-body">
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="/" title="imghub.redtea.top">
+        <svg class="brand-logo" viewBox="0 0 32 32" width="36" height="36" aria-hidden="true" fill="none">
+          <rect x="4" y="5" width="16" height="16" rx="4" stroke="currentColor" stroke-width="2" opacity=".5"/>
+          <rect x="11" y="10" width="17" height="16" rx="4" fill="var(--panel)" stroke="currentColor" stroke-width="2.2"/>
+          <circle cx="16" cy="15" r="1.8" fill="currentColor"/>
+          <path d="m13.5 23 3.2-3.4 2.3 2.2 2.4-2.8 3.1 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <div class="brand-text">
+          <span class="brand-title">imghub.redtea.top</span>
+          <span class="brand-sub">{{call $.Tr "红茶图床工具箱"}}</span>
+        </div>
+      </a>
+    </div>
+    <div class="topbar-right">
+      <nav class="topbar-group" aria-label="{{call $.Tr "导航"}}">
+        <a class="btn btn-ghost btn-sm" href="/">{{call $.Tr "返回首页"}}</a>
+      </nav>
+      <span class="topbar-divider" aria-hidden="true"></span>
+      <div class="topbar-group topbar-tools">
+        <button class="icon-btn" id="theme-toggle" type="button" title="{{call $.Tr "切换明暗主题"}}" aria-label="{{call $.Tr "切换主题"}}">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        </button>
+        <a class="lang-btn" href="/app/lang?lang={{if eq .Lang "zh"}}en{{else}}zh{{end}}&next={{.CurrentPath | urlquery}}" title="{{call $.Tr "切换语言 / Switch language"}}">{{if eq .Lang "zh"}}EN{{else}}中文{{end}}</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="legal-main">
+    <div class="legal-shell">
+      <aside class="legal-aside">
+        <div class="legal-aside-label">{{call $.Tr "站点信息"}}</div>
+        <nav class="legal-nav">
+          {{range .LegalNav}}
+          <a class="legal-nav-link{{if .Active}} active{{end}}" href="/{{.Key}}">{{.Title}}</a>
+          {{end}}
+        </nav>
+        <div class="legal-aside-meta">
+          <div><span>{{call $.Tr "生效日期"}}</span><code>{{.LegalDate}}</code></div>
+          <div><span>{{call $.Tr "运营主体"}}</span><strong>redtea.top</strong></div>
+          <div><span>{{call $.Tr "联系我们"}}</span><a href="mailto:{{.LegalContact}}">{{.LegalContact}}</a></div>
+        </div>
+      </aside>
+
+      <article class="legal-article">
+        <div class="legal-doc-head">
+          <h1>{{.LegalTitle}}</h1>
+          <p>{{call $.Tr "生效日期"}} {{.LegalDate}} · {{call $.Tr "运营主体"}} redtea.top · {{call $.Tr "联系我们"}} <a href="mailto:{{.LegalContact}}">{{.LegalContact}}</a></p>
+        </div>
+        <div class="legal-content">{{.LegalBody}}</div>
+        <footer class="legal-foot">
+          {{template "frag_copyright.html" .}}
+          <a href="/">{{call $.Tr "返回首页"}}</a>
+        </footer>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

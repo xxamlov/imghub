@@ -140,7 +140,7 @@ func TestWebHomeCopyBrandAndI18N(t *testing.T) {
 		t.Fatal("英文登录页异常")
 	}
 	usersEn := doWithCookie(r, http.MethodGet, "/app/users?lang=en", "", "", admin).Body.String()
-	if !strings.Contains(usersEn, ">System users</h2>") || !strings.Contains(usersEn, "New user</button>") {
+	if !strings.Contains(usersEn, ">System users</h1>") || !strings.Contains(usersEn, "New user</button>") {
 		t.Fatal("英文账号管理页异常")
 	}
 	// 切回中文时应清理回跳地址中的 lang 参数，避免覆盖语言 cookie

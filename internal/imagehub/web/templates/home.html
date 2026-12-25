@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/static/app.css">
   <script>window.__IMG_HUB_I18N__ = {{.I18NJSON}};</script>
   <script src="/static/app.js" defer></script>
-  <meta name="description" content="{{call $.Tr "把 GitHub 仓库当作免费、可靠的对象存储。支持图片、视频、压缩包等任意格式，按系统账号隔离仓库与 CDN 配置，并可自动转换格式、生成 WebP 缩略图。"}}">
+  {{template "frag_seo.html" .}}
 </head>
 <body class="home-body">
   <header class="topbar">
@@ -29,7 +29,7 @@
     </div>
     <div class="topbar-right">
       <nav class="topbar-group" aria-label="{{call $.Tr "导航"}}">
-        <a class="btn btn-primary btn-sm home-upload-btn" href="/app/upload">{{call $.Tr "去上传"}}</a>
+        <a class="btn btn-primary btn-sm home-upload-btn" href="/app/upload" data-track="cta_upload">{{call $.Tr "去上传"}}</a>
       </nav>
       {{if .LoggedIn}}
       <span class="topbar-divider" aria-hidden="true"></span>
@@ -42,8 +42,9 @@
       <span class="topbar-divider" aria-hidden="true"></span>
       {{end}}
       <div class="topbar-group topbar-tools">
-        <button class="icon-btn mcp-doc-btn" type="button" data-modal-open="mcp-doc-modal" title="{{call $.Tr "MCP 接入文档"}}" aria-label="{{call $.Tr "MCP 接入文档"}}">
+        <button class="btn btn-sm mcp-doc-btn" type="button" data-modal-open="mcp-doc-modal" title="{{call $.Tr "MCP 接入文档"}}" aria-label="{{call $.Tr "MCP 接入文档"}}">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 16H7a4 4 0 0 1 0-8h2.5"/><path d="M14.5 8H17a4 4 0 0 1 0 8h-2.5"/><path d="M8.5 12h7"/><circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none"/></svg>
+          <span>MCP</span>
         </button>
         <button class="icon-btn" id="theme-toggle" type="button" title="{{call $.Tr "切换明暗主题"}}" aria-label="{{call $.Tr "切换主题"}}">
           <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
@@ -61,7 +62,7 @@
         <h1>{{call $.Tr "上传文件，即刻拿到"}}<br><em>{{call $.Tr "可分享的全球链接"}}</em></h1>
         <p>{{call $.Tr "把 GitHub 仓库当作免费、可靠的对象存储。支持图片、视频、压缩包等任意格式，按系统账号隔离仓库与 CDN 配置，并可自动转换格式、生成 WebP 缩略图。"}}</p>
         <div class="home-cta">
-          <a class="btn btn-primary home-upload-btn" href="/app/upload">{{call $.Tr "去上传"}}</a>
+          <a class="btn btn-primary home-upload-btn" href="/app/upload" data-track="cta_upload">{{call $.Tr "去上传"}}</a>
           <a class="btn btn-ghost" href="#mcp">{{call $.Tr "查看 MCP 接入"}}</a>
         </div>
         <div class="home-stats">
@@ -137,7 +138,8 @@
   </main>
 
   <footer class="home-footer">
-    <span>{{call $.Tr "红茶图床工具箱 · imghub.redtea.top"}}</span>
+    {{template "frag_copyright.html" .}}
+    {{template "frag_legal_links.html" .}}
   </footer>
   {{template "frag_mcp_doc.html" .}}
 </body>
